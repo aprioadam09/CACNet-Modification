@@ -1,0 +1,34 @@
+[
+  {
+    "dataset": "FCDB",
+    "model_tag": "repvit_float_onnx",
+    "n_images": 345,
+    "avg_iou": 0.7078725149882013,
+    "avg_disp": 0.07124291306388551,
+    "avg_recall_iou_ge_0_75": 0.43478260869565216
+  },
+  {
+    "dataset": "FLMS",
+    "model_tag": "repvit_float_onnx",
+    "n_images": 500,
+    "avg_iou": 0.8373155373334885,
+    "avg_disp": 0.03756122007686645,
+    "avg_recall_iou_ge_0_75": 0.914
+  },
+  {
+    "dataset": "FCDB",
+    "model_tag": "repvit_ptq_e1_onnx",
+    "n_images": 345,
+    "avg_iou": 0.5166372037020283,
+    "avg_disp": 0.12557033087140407,
+    "avg_recall_iou_ge_0_75": 0.017391304347826087
+  },
+  {
+    "dataset": "FLMS",
+    "model_tag": "repvit_ptq_e1_onnx",
+    "n_images": 500,
+    "avg_iou": 0.6262190402150154,
+    "avg_disp": 0.08858372548222541,
+    "avg_recall_iou_ge_0_75": 0.144
+  }
+]

@@ -1,0 +1,14 @@
+{
+  "project_root": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch",
+  "float_model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\onnx\\ghostnet\\ghostnet_best-FCDB_iou_full.onnx",
+  "rep_data_dir": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data",
+  "n_rep_images": 121,
+  "eval_image_dir": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data",
+  "n_eval_images": 20,
+  "baseline_old": {
+    "label_match_rate": 0.05,
+    "avg_offsets_mean_abs_diff": 36.96709804534912,
+    "latency_float_mean_ms": 203.884,
+    "latency_int8_mean_ms": 336.917
+  }
+}

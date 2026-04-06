@@ -1,0 +1,18 @@
+{
+  "experiment_name": "E3",
+  "description": "static PTQ, QDQ, activation=QUInt8, weight=QInt8, per_channel=True",
+  "n_samples": 20,
+  "float_model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\onnx\\ghostnet\\ghostnet_best-FCDB_iou_full.onnx",
+  "test_model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\quant_sweep_ghostnet\\models\\E3_ghostnet_best-FCDB_iou_full.onnx",
+  "label_match_rate": 0.8,
+  "avg_logits_mean_abs_diff": 1.0447354823350907,
+  "avg_kcm_mean_abs_diff": 0.07126529533416033,
+  "avg_offsets_mean_abs_diff": 7.60330947637558,
+  "latency_float_mean_ms": 86.7398332499998,
+  "latency_float_std_ms": 10.62920041781881,
+  "latency_test_mean_ms": 61.7506287500008,
+  "latency_test_std_ms": 10.317377440204039,
+  "model_size_mb": 4.946844100952148,
+  "float_model_size_mb": 18.797847747802734,
+  "forward_pass_ok": true
+}

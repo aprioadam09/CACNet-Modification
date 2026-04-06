@@ -1,0 +1,3 @@
+model_path,model_size_mb,n_images,warmup,timed_runs,mean_ms,median_ms,std_ms,min_ms,max_ms,fps,backbone,tag
+D:\Kuliah\File Pelajaran\Semester 8\CACNet_Modified\CACNet-Pytorch\ptq\onnx\shufflenetv2\shufflenetv2_best-FCDB_iou_full.onnx,20.01328945159912,20,10,100,132.8680839999987,132.04174999999907,14.79698260269795,101.95880000000557,171.7262999999889,7.526261912529797,shufflenetv2,float
+D:\Kuliah\File Pelajaran\Semester 8\CACNet_Modified\CACNet-Pytorch\ptq\quant_sweep_shufflenetv2\models\E1_shufflenetv2_best-FCDB_iou_full.onnx,5.1969146728515625,20,10,100,50.78112900000122,51.87510000000373,8.334598270801761,30.783600000006572,71.36650000001055,19.692354614643875,shufflenetv2,ptq_e1

@@ -1,0 +1,3 @@
+model_path,model_size_mb,n_images,warmup,timed_runs,mean_ms,median_ms,std_ms,min_ms,max_ms,fps,backbone,tag
+D:\Kuliah\File Pelajaran\Semester 8\CACNet_Modified\CACNet-Pytorch\ptq\onnx\efficientnet\efficientnet_best-FCDB_iou_full.onnx,21.892067909240723,20,10,100,102.01804300000222,99.86640000001046,12.4062793481613,74.29809999999293,132.91520000001356,9.802187638513887,efficientnet,float
+D:\Kuliah\File Pelajaran\Semester 8\CACNet_Modified\CACNet-Pytorch\ptq\quant_sweep_efficientnet\models\E1_efficientnet_best-FCDB_iou_full.onnx,5.794836044311523,20,10,100,74.67433800000094,73.6264499999919,12.203426988711648,49.10440000000449,101.46970000002398,13.391481287721458,efficientnet,ptq_e1

@@ -1,0 +1,582 @@
+[
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\.ipynb_checkpoints\\fcdb_0004-checkpoint.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 3,
+    "test_label": 3,
+    "label_match": 1,
+    "logits_mean_abs_diff": 0.8534966707229614,
+    "kcm_mean_abs_diff": 0.06849847733974457,
+    "offsets_mean_abs_diff": 8.717819213867188,
+    "float_latency_ms_mean": 85.87315500000017,
+    "float_latency_ms_std": 9.94973849880451,
+    "test_latency_ms_mean": 69.13246499999417,
+    "test_latency_ms_std": 10.820396833033206
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0001.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 3,
+    "test_label": 3,
+    "label_match": 1,
+    "logits_mean_abs_diff": 0.8177733421325684,
+    "kcm_mean_abs_diff": 0.05469350889325142,
+    "offsets_mean_abs_diff": 7.2681884765625,
+    "float_latency_ms_mean": 87.10240000000198,
+    "float_latency_ms_std": 11.244878946035877,
+    "test_latency_ms_mean": 62.73088499999773,
+    "test_latency_ms_std": 8.309792624563887
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0002.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 3,
+    "test_label": 5,
+    "label_match": 0,
+    "logits_mean_abs_diff": 0.905010461807251,
+    "kcm_mean_abs_diff": 0.10112202912569046,
+    "offsets_mean_abs_diff": 5.308795928955078,
+    "float_latency_ms_mean": 86.91414500000292,
+    "float_latency_ms_std": 8.641552686666326,
+    "test_latency_ms_mean": 62.95120499999598,
+    "test_latency_ms_std": 9.495533846471295
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0003.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 6,
+    "test_label": 0,
+    "label_match": 0,
+    "logits_mean_abs_diff": 1.1499351263046265,
+    "kcm_mean_abs_diff": 0.16547569632530212,
+    "offsets_mean_abs_diff": 4.86332368850708,
+    "float_latency_ms_mean": 86.97197500000016,
+    "float_latency_ms_std": 9.826167085383425,
+    "test_latency_ms_mean": 64.25145999999273,
+    "test_latency_ms_std": 10.45047428595231
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0004.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 3,
+    "test_label": 3,
+    "label_match": 1,
+    "logits_mean_abs_diff": 0.8534966707229614,
+    "kcm_mean_abs_diff": 0.06849847733974457,
+    "offsets_mean_abs_diff": 8.717819213867188,
+    "float_latency_ms_mean": 82.72933999999879,
+    "float_latency_ms_std": 8.136543007590214,
+    "test_latency_ms_mean": 57.377225000001886,
+    "test_latency_ms_std": 9.470607408970233
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0005.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 6,
+    "test_label": 6,
+    "label_match": 1,
+    "logits_mean_abs_diff": 0.7381862998008728,
+    "kcm_mean_abs_diff": 0.05153580754995346,
+    "offsets_mean_abs_diff": 13.128515243530273,
+    "float_latency_ms_mean": 87.08252500000242,
+    "float_latency_ms_std": 9.402968906618803,
+    "test_latency_ms_mean": 61.15672499999931,
+    "test_latency_ms_std": 6.863512613874604
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0006.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 3,
+    "test_label": 3,
+    "label_match": 1,
+    "logits_mean_abs_diff": 0.7932047843933105,
+    "kcm_mean_abs_diff": 0.11232815682888031,
+    "offsets_mean_abs_diff": 7.0872087478637695,
+    "float_latency_ms_mean": 85.87333999999913,
+    "float_latency_ms_std": 11.448565852476342,
+    "test_latency_ms_mean": 57.97046500000391,
+    "test_latency_ms_std": 8.673288649309633
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0007.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 3,
+    "test_label": 3,
+    "label_match": 1,
+    "logits_mean_abs_diff": 0.6774552464485168,
+    "kcm_mean_abs_diff": 0.04757906123995781,
+    "offsets_mean_abs_diff": 4.610499382019043,
+    "float_latency_ms_mean": 89.09230499999836,
+    "float_latency_ms_std": 12.089645014407548,
+    "test_latency_ms_mean": 63.51276499999727,
+    "test_latency_ms_std": 12.848269530766425
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0008.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 6,
+    "test_label": 6,
+    "label_match": 1,
+    "logits_mean_abs_diff": 0.6200258731842041,
+    "kcm_mean_abs_diff": 0.047154076397418976,
+    "offsets_mean_abs_diff": 4.061201095581055,
+    "float_latency_ms_mean": 88.08981499999788,
+    "float_latency_ms_std": 11.906498559875068,
+    "test_latency_ms_mean": 60.65007499999808,
+    "test_latency_ms_std": 10.419365887847034
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0009.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 5,
+    "test_label": 5,
+    "label_match": 1,
+    "logits_mean_abs_diff": 0.7171937823295593,
+    "kcm_mean_abs_diff": 0.09128603339195251,
+    "offsets_mean_abs_diff": 3.6014716625213623,
+    "float_latency_ms_mean": 90.08072000000311,
+    "float_latency_ms_std": 11.58288482700453,
+    "test_latency_ms_mean": 62.75702000000365,
+    "test_latency_ms_std": 9.037268451007867
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0010.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 3,
+    "test_label": 3,
+    "label_match": 1,
+    "logits_mean_abs_diff": 0.8766977787017822,
+    "kcm_mean_abs_diff": 0.05959340184926987,
+    "offsets_mean_abs_diff": 9.306717872619629,
+    "float_latency_ms_mean": 87.06500999999776,
+    "float_latency_ms_std": 8.535530390075241,
+    "test_latency_ms_mean": 61.20617499999952,
+    "test_latency_ms_std": 9.24386748849443
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0011.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 6,
+    "test_label": 6,
+    "label_match": 1,
+    "logits_mean_abs_diff": 0.7438213229179382,
+    "kcm_mean_abs_diff": 0.04368380084633827,
+    "offsets_mean_abs_diff": 10.918807983398438,
+    "float_latency_ms_mean": 87.74115500000477,
+    "float_latency_ms_std": 11.440916121379436,
+    "test_latency_ms_mean": 65.9951549999974,
+    "test_latency_ms_std": 10.570880902953144
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0012.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 6,
+    "test_label": 6,
+    "label_match": 1,
+    "logits_mean_abs_diff": 1.0150351524353027,
+    "kcm_mean_abs_diff": 0.06266634911298752,
+    "offsets_mean_abs_diff": 8.320317268371582,
+    "float_latency_ms_mean": 86.61539500000401,
+    "float_latency_ms_std": 10.370453219579538,
+    "test_latency_ms_mean": 67.92629499999947,
+    "test_latency_ms_std": 11.90313066556498
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0013.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 0,
+    "test_label": 0,
+    "label_match": 1,
+    "logits_mean_abs_diff": 1.9496383666992188,
+    "kcm_mean_abs_diff": 0.08280676603317261,
+    "offsets_mean_abs_diff": 12.207890510559082,
+    "float_latency_ms_mean": 88.92024500000275,
+    "float_latency_ms_std": 10.289398537449792,
+    "test_latency_ms_mean": 59.77148499999885,
+    "test_latency_ms_std": 6.362553993664332
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0014.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 6,
+    "test_label": 6,
+    "label_match": 1,
+    "logits_mean_abs_diff": 0.5436898469924927,
+    "kcm_mean_abs_diff": 0.05068839713931084,
+    "offsets_mean_abs_diff": 8.227096557617188,
+    "float_latency_ms_mean": 82.23174499999999,
+    "float_latency_ms_std": 8.941230425533426,
+    "test_latency_ms_mean": 62.938819999997975,
+    "test_latency_ms_std": 12.377166036845054
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0015.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 3,
+    "test_label": 4,
+    "label_match": 0,
+    "logits_mean_abs_diff": 1.1729071140289307,
+    "kcm_mean_abs_diff": 0.03504660353064537,
+    "offsets_mean_abs_diff": 11.813040733337402,
+    "float_latency_ms_mean": 90.18033499999518,
+    "float_latency_ms_std": 9.396508984845632,
+    "test_latency_ms_mean": 60.57063999999883,
+    "test_latency_ms_std": 6.235952331712559
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0016.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 3,
+    "test_label": 3,
+    "label_match": 1,
+    "logits_mean_abs_diff": 1.312020182609558,
+    "kcm_mean_abs_diff": 0.07929008454084396,
+    "offsets_mean_abs_diff": 8.543951988220215,
+    "float_latency_ms_mean": 86.38599999999883,
+    "float_latency_ms_std": 10.984268247318129,
+    "test_latency_ms_mean": 62.88554000000062,
+    "test_latency_ms_std": 9.190159186783868
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0017.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 3,
+    "test_label": 3,
+    "label_match": 1,
+    "logits_mean_abs_diff": 0.5968683958053589,
+    "kcm_mean_abs_diff": 0.07674553245306015,
+    "offsets_mean_abs_diff": 8.185853004455566,
+    "float_latency_ms_mean": 89.91379999999793,
+    "float_latency_ms_std": 12.630911227576085,
+    "test_latency_ms_mean": 63.128400000000795,
+    "test_latency_ms_std": 12.163514548395598
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0018.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 0,
+    "test_label": 0,
+    "label_match": 1,
+    "logits_mean_abs_diff": 1.3880184888839722,
+    "kcm_mean_abs_diff": 0.0766095221042633,
+    "offsets_mean_abs_diff": 7.504395961761475,
+    "float_latency_ms_mean": 85.09388500000199,
+    "float_latency_ms_std": 8.48235665338674,
+    "test_latency_ms_mean": 62.71557499999574,
+    "test_latency_ms_std": 9.124143542922315
+  },
+  {
+    "image_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\rep_data\\fcdb_0019.jpg",
+    "float_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "test_output_names": [
+      "logits",
+      "kcm",
+      "offsets"
+    ],
+    "float_logits_name": "logits",
+    "float_kcm_name": "kcm",
+    "float_offsets_name": "offsets",
+    "test_logits_name": "logits",
+    "test_kcm_name": "kcm",
+    "test_offsets_name": "offsets",
+    "float_label": 3,
+    "test_label": 3,
+    "label_match": 1,
+    "logits_mean_abs_diff": 0.9349247813224792,
+    "kcm_mean_abs_diff": 0.06960222870111465,
+    "offsets_mean_abs_diff": 7.813901901245117,
+    "float_latency_ms_mean": 92.24186999999802,
+    "float_latency_ms_std": 13.055045656715365,
+    "test_latency_ms_mean": 60.49229999999994,
+    "test_latency_ms_std": 10.23043062192403
+  }
+]

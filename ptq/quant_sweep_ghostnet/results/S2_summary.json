@@ -1,0 +1,18 @@
+{
+  "experiment_name": "S2",
+  "description": "quantize backbone + cropping module, composition branch float",
+  "n_samples": 20,
+  "float_model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\onnx\\ghostnet\\ghostnet_best-FCDB_iou_full.onnx",
+  "test_model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\quant_sweep_ghostnet\\models\\S2_ghostnet_best-FCDB_iou_full.onnx",
+  "label_match_rate": 0.8,
+  "avg_logits_mean_abs_diff": 1.0761198163032533,
+  "avg_kcm_mean_abs_diff": 0.07294030133634806,
+  "avg_offsets_mean_abs_diff": 7.60330947637558,
+  "latency_float_mean_ms": 87.04607500000208,
+  "latency_float_std_ms": 10.024428160825224,
+  "latency_test_mean_ms": 70.4677207500066,
+  "latency_test_std_ms": 11.396389941398125,
+  "model_size_mb": 10.125578880310059,
+  "float_model_size_mb": 18.797847747802734,
+  "forward_pass_ok": true
+}

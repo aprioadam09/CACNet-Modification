@@ -1,0 +1,56 @@
+{
+  "summary": {
+    "float_model": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\onnx\\repvit\\repvit_best-FCDB_iou_full.onnx",
+    "int8_model": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\onnx_quantized\\repvit\\repvit_best-FCDB_iou_full_int8.onnx",
+    "n_samples": 20,
+    "label_match_rate": 0.05,
+    "avg_logits_mean_abs_diff": 6.81408658027649,
+    "avg_logits_max_abs_diff": 12.553890895843505,
+    "avg_logits_mse": 60.85394315719604,
+    "avg_kcm_mean_abs_diff": 0.17065141461789607,
+    "avg_kcm_max_abs_diff": 0.5865638524293899,
+    "avg_kcm_mse": 0.04432868296280503,
+    "avg_offsets_mean_abs_diff": 36.96709804534912,
+    "avg_offsets_max_abs_diff": 163.79323196411133,
+    "avg_offsets_mse": 2641.3112731933593
+  },
+  "latency": {
+    "float_latency_ms": {
+      "runs": 30,
+      "mean_ms": 203.8844066666646,
+      "std_ms": 21.26673559993276,
+      "min_ms": 163.13940000009097,
+      "max_ms": 255.81549999992603
+    },
+    "int8_latency_ms": {
+      "runs": 30,
+      "mean_ms": 336.9170166666663,
+      "std_ms": 19.51428966286285,
+      "min_ms": 295.5769000000146,
+      "max_ms": 372.6930000000266
+    },
+    "speedup_ratio_mean": 0.6051472516402475
+  },
+  "sample_images": [
+    "flms_0022.jpg",
+    "fcdb_0015.jpg",
+    "fcdb_0004.jpg",
+    "kupcp_0005.jpg",
+    "fcdb_0036.jpg",
+    "fcdb_0032.jpg",
+    "fcdb_0029.jpg",
+    "fcdb_0018.jpg",
+    "fcdb_0014.jpg",
+    "flms_0027.jpg",
+    "kupcp_0025.jpg",
+    "flms_0010.jpg",
+    "fcdb_0012.jpg",
+    "flms_0016.jpg",
+    "fcdb_0055.jpg",
+    "fcdb_0005.jpg",
+    "fcdb_0028.jpg",
+    "fcdb_0030.jpg",
+    "flms_0005.jpg",
+    "flms_0018.jpg"
+  ]
+}

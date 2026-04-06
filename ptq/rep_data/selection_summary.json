@@ -1,0 +1,20 @@
+{
+  "seed": 42,
+  "requested_counts": {
+    "fcdb": 60,
+    "flms": 30,
+    "kupcp": 30
+  },
+  "actual_counts": {
+    "fcdb": 60,
+    "flms": 30,
+    "kupcp": 30
+  },
+  "source_dirs": {
+    "fcdb": "..\\..\\datasets\\FCDB\\data",
+    "flms": "..\\..\\datasets\\FLMS\\image",
+    "kupcp": "..\\..\\datasets\\KU_PCP\\train_img"
+  },
+  "output_dir": "..\\rep_data",
+  "copy_mode": "copy"
+}

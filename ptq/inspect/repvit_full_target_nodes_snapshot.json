@@ -1,0 +1,145 @@
+[
+  {
+    "index": 88,
+    "name": "/composition_module/ConstantOfShape",
+    "op_type": "ConstantOfShape",
+    "inputs": [
+      "/composition_module/Constant_3_output_0"
+    ],
+    "outputs": [
+      "/composition_module/ConstantOfShape_output_0"
+    ]
+  },
+  {
+    "index": 90,
+    "name": "/composition_module/Expand",
+    "op_type": "Expand",
+    "inputs": [
+      "onnx::Expand_1168",
+      "/composition_module/ConstantOfShape_output_0"
+    ],
+    "outputs": [
+      "/composition_module/Expand_output_0"
+    ]
+  },
+  {
+    "index": 92,
+    "name": "/composition_module/Tile",
+    "op_type": "Tile",
+    "inputs": [
+      "/composition_module/Expand_output_0",
+      "/composition_module/Constant_2_output_0"
+    ],
+    "outputs": [
+      "/composition_module/Tile_output_0"
+    ]
+  },
+  {
+    "index": 94,
+    "name": "/composition_module/Reshape",
+    "op_type": "Reshape",
+    "inputs": [
+      "/composition_module/Tile_output_0",
+      "/composition_module/Constant_4_output_0"
+    ],
+    "outputs": [
+      "/composition_module/Reshape_output_0"
+    ]
+  },
+  {
+    "index": 456,
+    "name": "/composition_module/Reshape_1",
+    "op_type": "Reshape",
+    "inputs": [
+      "/composition_module/conv4/conv4.1/Relu_output_0",
+      "/composition_module/Constant_5_output_0"
+    ],
+    "outputs": [
+      "/composition_module/Reshape_1_output_0"
+    ]
+  },
+  {
+    "index": 458,
+    "name": "/composition_module/Reshape_2",
+    "op_type": "Reshape",
+    "inputs": [
+      "/composition_module/Reshape_1_output_0",
+      "/composition_module/Constant_6_output_0"
+    ],
+    "outputs": [
+      "/composition_module/Reshape_2_output_0"
+    ]
+  },
+  {
+    "index": 463,
+    "name": "/composition_module/Unsqueeze_2",
+    "op_type": "Unsqueeze",
+    "inputs": [
+      "/composition_module/Softmax_output_0",
+      "/composition_module/Constant_12_output_0"
+    ],
+    "outputs": [
+      "/composition_module/Unsqueeze_2_output_0"
+    ]
+  },
+  {
+    "index": 464,
+    "name": "/composition_module/Unsqueeze",
+    "op_type": "Unsqueeze",
+    "inputs": [
+      "/composition_module/ReduceMin_output_0",
+      "/composition_module/Constant_7_output_0"
+    ],
+    "outputs": [
+      "/composition_module/Unsqueeze_output_0"
+    ]
+  },
+  {
+    "index": 465,
+    "name": "/composition_module/Unsqueeze_3",
+    "op_type": "Unsqueeze",
+    "inputs": [
+      "/composition_module/Unsqueeze_2_output_0",
+      "/composition_module/Constant_13_output_0"
+    ],
+    "outputs": [
+      "/composition_module/Unsqueeze_3_output_0"
+    ]
+  },
+  {
+    "index": 468,
+    "name": "/composition_module/Unsqueeze_1",
+    "op_type": "Unsqueeze",
+    "inputs": [
+      "/composition_module/ReduceMax_output_0",
+      "/composition_module/Constant_8_output_0"
+    ],
+    "outputs": [
+      "/composition_module/Unsqueeze_1_output_0"
+    ]
+  },
+  {
+    "index": 471,
+    "name": "/composition_module/Reshape_3",
+    "op_type": "Reshape",
+    "inputs": [
+      "/composition_module/Div_output_0",
+      "/composition_module/Constant_10_output_0"
+    ],
+    "outputs": [
+      "/composition_module/Reshape_3_output_0"
+    ]
+  },
+  {
+    "index": 472,
+    "name": "/composition_module/Reshape_4",
+    "op_type": "Reshape",
+    "inputs": [
+      "/composition_module/Reshape_3_output_0",
+      "/composition_module/Constant_11_output_0"
+    ],
+    "outputs": [
+      "/composition_module/Reshape_4_output_0"
+    ]
+  }
+]

@@ -1,0 +1,18 @@
+{
+  "experiment_name": "S1",
+  "description": "quantize backbone + conv utama, exclude node sensitif sekitar composition_module/Tile, Expand, ConstantOfShape",
+  "n_samples": 20,
+  "float_model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\onnx\\ghostnet\\ghostnet_best-FCDB_iou_full.onnx",
+  "test_model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\quant_sweep_ghostnet\\models\\S1_ghostnet_best-FCDB_iou_full.onnx",
+  "label_match_rate": 0.8,
+  "avg_logits_mean_abs_diff": 1.0761198163032533,
+  "avg_kcm_mean_abs_diff": 0.07294030133634806,
+  "avg_offsets_mean_abs_diff": 7.60330947637558,
+  "latency_float_mean_ms": 87.58574149999843,
+  "latency_float_std_ms": 11.141444427751864,
+  "latency_test_mean_ms": 68.73075875000325,
+  "latency_test_std_ms": 9.663101904451727,
+  "model_size_mb": 10.125578880310059,
+  "float_model_size_mb": 18.797847747802734,
+  "forward_pass_ok": true
+}

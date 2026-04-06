@@ -1,0 +1,18 @@
+{
+  "experiment_name": "S2",
+  "description": "quantize backbone + cropping module, composition branch float",
+  "n_samples": 20,
+  "float_model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\onnx\\repvit\\repvit_best-FCDB_iou_full.onnx",
+  "test_model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\quant_sweep_repvit\\models\\S2_repvit_best-FCDB_iou_full.onnx",
+  "label_match_rate": 0.0,
+  "avg_logits_mean_abs_diff": 7.652146434783935,
+  "avg_kcm_mean_abs_diff": 0.17287056967616082,
+  "avg_offsets_mean_abs_diff": 40.61420011520386,
+  "latency_float_mean_ms": 149.4133700000026,
+  "latency_float_std_ms": 17.35021451208526,
+  "latency_test_mean_ms": 139.23760699999917,
+  "latency_test_std_ms": 13.068375932412394,
+  "model_size_mb": 13.450580596923828,
+  "float_model_size_mb": 29.026572227478027,
+  "forward_pass_ok": true
+}

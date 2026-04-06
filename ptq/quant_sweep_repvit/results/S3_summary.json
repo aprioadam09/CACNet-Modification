@@ -1,0 +1,18 @@
+{
+  "experiment_name": "S3",
+  "description": "quantize backbone only, head tetap float",
+  "n_samples": 20,
+  "float_model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\onnx\\repvit\\repvit_best-FCDB_iou_full.onnx",
+  "test_model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\quant_sweep_repvit\\models\\S3_repvit_best-FCDB_iou_full.onnx",
+  "label_match_rate": 0.0,
+  "avg_logits_mean_abs_diff": 7.652146434783935,
+  "avg_kcm_mean_abs_diff": 0.17287056967616082,
+  "avg_offsets_mean_abs_diff": 40.61916675567627,
+  "latency_float_mean_ms": 148.46920274999889,
+  "latency_float_std_ms": 16.752628582891738,
+  "latency_test_mean_ms": 143.78460599999585,
+  "latency_test_std_ms": 11.890652913544509,
+  "model_size_mb": 21.974952697753906,
+  "float_model_size_mb": 29.026572227478027,
+  "forward_pass_ok": true
+}

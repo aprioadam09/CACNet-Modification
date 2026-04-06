@@ -1,0 +1,3 @@
+model_path,model_size_mb,n_images,warmup,timed_runs,mean_ms,median_ms,std_ms,min_ms,max_ms,fps,backbone,tag
+D:\Kuliah\File Pelajaran\Semester 8\CACNet_Modified\CACNet-Pytorch\ptq\onnx\mobilenetv3\mobilenetv3_best-FCDB_iou_full.onnx,19.22550106048584,20,10,100,55.92300999999934,55.71719999999658,8.741200532722724,39.20210000001134,76.07159999997748,17.88172703865568,mobilenetv3,float
+D:\Kuliah\File Pelajaran\Semester 8\CACNet_Modified\CACNet-Pytorch\ptq\quant_sweep_mobilenetv3\models\E1_mobilenetv3_best-FCDB_iou_full.onnx,4.978322982788086,20,10,100,44.87420899999988,43.93920000001117,7.850193904625033,29.823600000014494,66.20209999999815,22.284515366053643,mobilenetv3,ptq_e1

@@ -1,0 +1,16 @@
+{
+  "model": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\onnx\\ghostnet\\ghostnet_best-FCDB_iou_full.onnx",
+  "tag": "ghostnet_float_onnx_repo_exact",
+  "FCDB": {
+    "IoU": 0.0,
+    "Disp": 0.36016555821279345,
+    "recall_iou_ge_0.75": 0.0,
+    "n_images": 345
+  },
+  "FLMS": {
+    "IoU": 0.0,
+    "Disp": 0.39090186939420585,
+    "recall_iou_ge_0.75": 0.0,
+    "n_images": 500
+  }
+}

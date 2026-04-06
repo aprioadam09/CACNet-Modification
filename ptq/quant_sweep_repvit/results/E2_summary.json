@@ -1,0 +1,18 @@
+{
+  "experiment_name": "E2",
+  "description": "static PTQ, QDQ, activation=QUInt8, weight=QUInt8",
+  "n_samples": 20,
+  "float_model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\onnx\\repvit\\repvit_best-FCDB_iou_full.onnx",
+  "test_model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\quant_sweep_repvit\\models\\E2_repvit_best-FCDB_iou_full.onnx",
+  "label_match_rate": 0.0,
+  "avg_logits_mean_abs_diff": 7.2882174253463745,
+  "avg_kcm_mean_abs_diff": 0.15534993782639503,
+  "avg_offsets_mean_abs_diff": 40.25638303756714,
+  "latency_float_mean_ms": 148.62070475000039,
+  "latency_float_std_ms": 18.343229074264993,
+  "latency_test_mean_ms": 138.26656650000018,
+  "latency_test_std_ms": 14.11004241263929,
+  "model_size_mb": 8.001140594482422,
+  "float_model_size_mb": 29.026572227478027,
+  "forward_pass_ok": true
+}

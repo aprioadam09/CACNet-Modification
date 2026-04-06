@@ -1,0 +1,3 @@
+model_name,precision,model_path,model_size_mb,n_images,warmup_runs,timed_runs,mean_latency_ms,median_latency_ms,std_latency_ms,min_latency_ms,max_latency_ms,fps_from_mean
+GhostNet full CACNet,float,D:\Kuliah\File Pelajaran\Semester 8\CACNet_Modified\CACNet-Pytorch\ptq\onnx\ghostnet\ghostnet_best-FCDB_iou_full.onnx,18.797847747802734,20,20,100,116.16983099999996,113.77909999999858,13.091615652460165,90.08590000000005,156.0825999999995,8.608086896502417
+GhostNet full CACNet,ptq_e1,D:\Kuliah\File Pelajaran\Semester 8\CACNet_Modified\CACNet-Pytorch\ptq\quant_sweep_ghostnet\models\E1_ghostnet_best-FCDB_iou_full.onnx,4.8916015625,20,20,100,86.4345530000002,85.44869999999882,13.154340652677615,60.180900000002424,124.66309999999936,11.569447232520515

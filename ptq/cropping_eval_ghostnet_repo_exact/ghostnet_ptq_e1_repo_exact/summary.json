@@ -1,0 +1,16 @@
+{
+  "model": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\quant_sweep_ghostnet\\models\\E1_ghostnet_best-FCDB_iou_full.onnx",
+  "tag": "ghostnet_ptq_e1_repo_exact",
+  "FCDB": {
+    "IoU": 0.0,
+    "Disp": 0.3601958119780973,
+    "recall_iou_ge_0.75": 0.0,
+    "n_images": 345
+  },
+  "FLMS": {
+    "IoU": 0.0,
+    "Disp": 0.3909175609756266,
+    "recall_iou_ge_0.75": 0.0,
+    "n_images": 500
+  }
+}

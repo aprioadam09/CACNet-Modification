@@ -1,0 +1,32 @@
+[
+  {
+    "model_name": "GhostNet full CACNet",
+    "precision": "float",
+    "model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\onnx\\ghostnet\\ghostnet_best-FCDB_iou_full.onnx",
+    "model_size_mb": 18.797847747802734,
+    "n_images": 20,
+    "warmup_runs": 20,
+    "timed_runs": 100,
+    "mean_latency_ms": 116.16983099999996,
+    "median_latency_ms": 113.77909999999858,
+    "std_latency_ms": 13.091615652460165,
+    "min_latency_ms": 90.08590000000005,
+    "max_latency_ms": 156.0825999999995,
+    "fps_from_mean": 8.608086896502417
+  },
+  {
+    "model_name": "GhostNet full CACNet",
+    "precision": "ptq_e1",
+    "model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\quant_sweep_ghostnet\\models\\E1_ghostnet_best-FCDB_iou_full.onnx",
+    "model_size_mb": 4.8916015625,
+    "n_images": 20,
+    "warmup_runs": 20,
+    "timed_runs": 100,
+    "mean_latency_ms": 86.4345530000002,
+    "median_latency_ms": 85.44869999999882,
+    "std_latency_ms": 13.154340652677615,
+    "min_latency_ms": 60.180900000002424,
+    "max_latency_ms": 124.66309999999936,
+    "fps_from_mean": 11.569447232520515
+  }
+]

@@ -1,0 +1,32 @@
+[
+  {
+    "model_label": "RepViT Float",
+    "model_name": "repvit_best-FCDB_iou_full.onnx",
+    "model_size_mb": 29.0266,
+    "n_images": 20,
+    "warmup_runs": 20,
+    "timed_runs": 100,
+    "mean_latency_ms": 152.4327750000001,
+    "median_latency_ms": 151.36455000000026,
+    "std_latency_ms": 19.565442621900306,
+    "min_latency_ms": 112.76560000000124,
+    "max_latency_ms": 223.83379999999954,
+    "fps_from_mean": 6.560268944785656,
+    "model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\onnx\\repvit\\repvit_best-FCDB_iou_full.onnx"
+  },
+  {
+    "model_label": "RepViT PTQ E1",
+    "model_name": "E1_repvit_best-FCDB_iou_full.onnx",
+    "model_size_mb": 8.0011,
+    "n_images": 20,
+    "warmup_runs": 20,
+    "timed_runs": 100,
+    "mean_latency_ms": 138.85714700000037,
+    "median_latency_ms": 137.5889000000008,
+    "std_latency_ms": 14.275911072778957,
+    "min_latency_ms": 112.81329999999912,
+    "max_latency_ms": 177.30690000000493,
+    "fps_from_mean": 7.201645875671041,
+    "model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\quant_sweep_repvit\\models\\E1_repvit_best-FCDB_iou_full.onnx"
+  }
+]

@@ -1,0 +1,58 @@
+[
+  {
+    "name":"E1",
+    "description":"static PTQ, QDQ, activation=QUInt8, weight=QInt8",
+    "forward_pass_ok":true,
+    "label_match_rate":0.05,
+    "avg_logits_mean_abs_diff":3.1014195561,
+    "avg_kcm_mean_abs_diff":0.1825222582,
+    "avg_offsets_mean_abs_diff":25.6519747734,
+    "latency_float_mean_ms":93.02677,
+    "latency_quant_mean_ms":102.917065,
+    "size_float_mb":19.2255010605,
+    "size_quant_mb":4.9783229828,
+    "n_samples":20
+  },
+  {
+    "name":"E2",
+    "description":"static PTQ, QDQ, activation=QUInt8, weight=QUInt8",
+    "forward_pass_ok":true,
+    "label_match_rate":0.05,
+    "avg_logits_mean_abs_diff":2.3991075814,
+    "avg_kcm_mean_abs_diff":0.1769445676,
+    "avg_offsets_mean_abs_diff":22.693680048,
+    "latency_float_mean_ms":95.58655,
+    "latency_quant_mean_ms":111.386095,
+    "size_float_mb":19.2255010605,
+    "size_quant_mb":4.9783506393,
+    "n_samples":20
+  },
+  {
+    "name":"E3",
+    "description":"static PTQ, QDQ, activation=QUInt8, weight=QInt8, per_channel=True",
+    "forward_pass_ok":true,
+    "label_match_rate":0.2,
+    "avg_logits_mean_abs_diff":1.1367225245,
+    "avg_kcm_mean_abs_diff":0.0764466524,
+    "avg_offsets_mean_abs_diff":6.6411100984,
+    "latency_float_mean_ms":97.67039,
+    "latency_quant_mean_ms":105.01111,
+    "size_float_mb":19.2255010605,
+    "size_quant_mb":5.0554933548,
+    "n_samples":20
+  },
+  {
+    "name":"E4",
+    "description":"static PTQ, QDQ, activation=QUInt8, weight=QInt8, per_channel=True, reduce_range=True",
+    "forward_pass_ok":true,
+    "label_match_rate":0.3,
+    "avg_logits_mean_abs_diff":1.1635047138,
+    "avg_kcm_mean_abs_diff":0.0791506251,
+    "avg_offsets_mean_abs_diff":6.7247990131,
+    "latency_float_mean_ms":104.251085,
+    "latency_quant_mean_ms":99.817645,
+    "size_float_mb":19.2255010605,
+    "size_quant_mb":5.0554933548,
+    "n_samples":20
+  }
+]

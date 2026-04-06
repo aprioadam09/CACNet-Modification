@@ -1,0 +1,18 @@
+{
+  "experiment_name": "S1",
+  "description": "quantize backbone + conv utama, exclude node sensitif sekitar composition_module/Tile, Expand, ConstantOfShape",
+  "n_samples": 20,
+  "float_model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\onnx\\repvit\\repvit_best-FCDB_iou_full.onnx",
+  "test_model_path": "D:\\Kuliah\\File Pelajaran\\Semester 8\\CACNet_Modified\\CACNet-Pytorch\\ptq\\quant_sweep_repvit\\models\\S1_repvit_best-FCDB_iou_full.onnx",
+  "label_match_rate": 0.0,
+  "avg_logits_mean_abs_diff": 7.652146434783935,
+  "avg_kcm_mean_abs_diff": 0.17287056967616082,
+  "avg_offsets_mean_abs_diff": 40.61420011520386,
+  "latency_float_mean_ms": 148.37431150000356,
+  "latency_float_std_ms": 17.95835298159586,
+  "latency_test_mean_ms": 139.18184200000098,
+  "latency_test_std_ms": 12.92500050903044,
+  "model_size_mb": 13.450580596923828,
+  "float_model_size_mb": 29.026572227478027,
+  "forward_pass_ok": true
+}
