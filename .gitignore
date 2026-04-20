@@ -3,7 +3,13 @@
 __pycache__/
 *.pyc
 *.pyo
+.venv/
+.vscode/
 
 # Runtime / cache
 jupyter_runtime/
 
+demo_live/outputs/*.jpg
+demo_live/outputs-hp/*.jpg
+demo_live/outputs-pi/*.jpg
+tests/visual_outputs

@@ -1,0 +1,13 @@
+{
+  "num_frames": 1666,
+  "avg_latency_ms": 14.5994861206357,
+  "min_latency_ms": 12.171867998404196,
+  "max_latency_ms": 36.06591499919887,
+  "avg_fps": 24.09288055037378,
+  "min_fps": 20.24927864791927,
+  "max_fps": 26.585558191720082,
+  "model_path": "/home/prasmul/cacnet-demo/model/E1_ghostnet_best-FCDB_iou_full.onnx",
+  "model_type": "PTQ",
+  "camera_resolution": "800x600",
+  "infer_every": 1
+}

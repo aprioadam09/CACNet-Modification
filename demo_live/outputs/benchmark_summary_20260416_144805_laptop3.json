@@ -1,0 +1,13 @@
+{
+  "num_frames": 2186,
+  "avg_latency_ms": 7.073257136322101,
+  "min_latency_ms": 5.951300000006654,
+  "max_latency_ms": 13.070700000000102,
+  "avg_fps": 32.68006616251949,
+  "min_fps": 30.451997119418063,
+  "max_fps": 35.95779587456675,
+  "model_path": "ptq/quant_sweep_ghostnet/models/E1_ghostnet_best-FCDB_iou_full.onnx",
+  "model_type": "PTQ",
+  "camera_resolution": "800x600",
+  "infer_every": 2
+}
