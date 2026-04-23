@@ -1,0 +1,702 @@
+package com.example.cacnet_ghostnet.onnx
+
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import ai.onnxruntime.OnnxTensor
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.content.Context
+import android.util.Log
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.FloatBuffer
+
+class OnnxHelper(private val context: Context) {
+
+    private val env: OrtEnvironment = OrtEnvironment.getEnvironment()
+    private var session: OrtSession? = null
+
+    private val classNames = listOf(
+        "rule of thirds",
+        "vertical",
+        "horizontal",
+        "diagonal",
+        "curved",
+        "triangle",
+        "center",
+        "symmetric",
+        "pattern"
+    )
+
+    private val inputWidth = 224
+    private val inputHeight = 224
+
+    data class AnchorPoint(val x: Float, val y: Float)
+    data class CropBox(val x1: Float, val y1: Float, val x2: Float, val y2: Float)
+
+    data class LiveInferenceResult(
+        val label: String,
+        val confidence: Float,
+        val cropBox: CropBox,
+        val kcmMap: Array<FloatArray>,
+        val allProbs: FloatArray? = null   // for StableLabelSmoother
+    )
+
+    fun init(modelAssetName: String) {
+        Log.d("ONNX", "Initializing session...")
+
+        val modelFile = copyAssetToFile(modelAssetName)
+        Log.d("ONNX", "Model copied to: ${modelFile.absolutePath}")
+
+        val sessionOptions = OrtSession.SessionOptions()
+        session = env.createSession(modelFile.absolutePath, sessionOptions)
+
+        Log.d("ONNX", "Session created successfully")
+        Log.d("ONNX", "Input count: ${session?.inputInfo?.size}")
+        Log.d("ONNX", "Output count: ${session?.outputInfo?.size}")
+
+        session?.inputInfo?.forEach { (name, info) ->
+            Log.d("ONNX", "Input name: $name")
+            Log.d("ONNX", "Input info: $info")
+        }
+
+        session?.outputInfo?.forEach { (name, info) ->
+            Log.d("ONNX", "Output name: $name")
+            Log.d("ONNX", "Output info: $info")
+        }
+    }
+
+    fun getSession(): OrtSession? = session
+
+    fun runDummyInference() {
+        val currentSession = session ?: throw IllegalStateException("ONNX session is null")
+
+        val inputName = currentSession.inputInfo.keys.first()
+
+        val inputData = FloatArray(1 * 3 * 224 * 224) { 0f }
+        val inputShape = longArrayOf(1, 3, 224, 224)
+
+        val inputTensor = OnnxTensor.createTensor(
+            env,
+            FloatBuffer.wrap(inputData),
+            inputShape
+        )
+
+        inputTensor.use { tensor ->
+            currentSession.run(mapOf(inputName to tensor)).use { results ->
+                Log.d("ONNX", "Dummy inference success")
+                Log.d("ONNX", "Result count: ${results.size()}")
+
+                for (i in 0 until results.size()) {
+                    val value = results[i].value
+                    Log.d("ONNX", "Result[$i] type: ${value?.javaClass?.name}")
+                    Log.d("ONNX", "Result[$i] shape: ${getArrayShape(value)}")
+                }
+            }
+        }
+    }
+
+    fun runImageInference(imageAssetName: String) {
+        val currentSession = session ?: throw IllegalStateException("ONNX session is null")
+        val inputName = currentSession.inputInfo.keys.first()
+
+        val bitmap = context.assets.open(imageAssetName).use { input ->
+            BitmapFactory.decodeStream(input)
+        } ?: throw IllegalStateException("Failed to decode image: $imageAssetName")
+
+        Log.d("ONNX", "Original image size: ${bitmap.width}x${bitmap.height}")
+        val resized = Bitmap.createScaledBitmap(bitmap, 224, 224, true)
+
+        val inputData = preprocessBitmapToCHWFloatArray(resized)
+        val inputShape = longArrayOf(1, 3, 224, 224)
+
+        val inputTensor = OnnxTensor.createTensor(
+            env,
+            FloatBuffer.wrap(inputData),
+            inputShape
+        )
+
+        inputTensor.use { tensor ->
+            currentSession.run(mapOf(inputName to tensor)).use { results ->
+                Log.d("ONNX", "Image inference success: $imageAssetName")
+                Log.d("ONNX", "Image result count: ${results.size()}")
+
+                for (i in 0 until results.size()) {
+                    val value = results[i].value
+                    Log.d("ONNX", "Image result[$i] type: ${value?.javaClass?.name}")
+                    Log.d("ONNX", "Image result[$i] shape: ${getArrayShape(value)}")
+                }
+
+                logImageOutputs(results)
+                logAnchorGridSample()
+
+                val logits = results[0].value as Array<FloatArray>
+                val kcm = results[1].value as Array<Array<Array<FloatArray>>>
+                val offsets = results[2].value as Array<Array<Array<FloatArray>>>
+
+                val predictedBox224 = logPredictedCropBox(kcm, offsets)
+                val predictedBoxOriginal = scaleCropBoxToOriginal(predictedBox224, bitmap.width, bitmap.height)
+
+                Log.d(
+                    "ONNX",
+                    "Predicted crop box original: [${predictedBoxOriginal.x1}, ${predictedBoxOriginal.y1}, ${predictedBoxOriginal.x2}, ${predictedBoxOriginal.y2}]"
+                )
+
+                val croppedBitmap = cropBitmap(bitmap, predictedBoxOriginal)
+                Log.d("ONNX", "Cropped bitmap size: ${croppedBitmap.width}x${croppedBitmap.height}")
+
+                val savedCropFile = saveBitmapToInternalStorage(croppedBitmap, "cropped_test.jpg")
+                Log.d("ONNX", "Saved cropped image: ${savedCropFile.absolutePath}")
+            }
+        }
+    }
+
+    private fun logImageOutputs(results: OrtSession.Result) {
+        val logits = results[0].value as Array<FloatArray>
+        val kcm = results[1].value as Array<Array<Array<FloatArray>>>
+        val offsets = results[2].value as Array<Array<Array<FloatArray>>>
+
+        Log.d("ONNX", "Logits values: ${logits[0].joinToString(prefix = "[", postfix = "]")}")
+        logTopPrediction(logits[0])
+
+        var kcmMin = Float.MAX_VALUE
+        var kcmMax = -Float.MAX_VALUE
+        for (b in kcm.indices) {
+            for (c in kcm[b].indices) {
+                for (y in kcm[b][c].indices) {
+                    for (x in kcm[b][c][y].indices) {
+                        val v = kcm[b][c][y][x]
+                        if (v < kcmMin) kcmMin = v
+                        if (v > kcmMax) kcmMax = v
+                    }
+                }
+            }
+        }
+        Log.d("ONNX", "KCM min: $kcmMin")
+        Log.d("ONNX", "KCM max: $kcmMax")
+
+        logKcmWeightSample(kcm)
+
+        val sampleOffsets = offsets[0][0][0].take(8)
+        Log.d("ONNX", "Offsets sample row: $sampleOffsets")
+
+        val predictedBox224 = logPredictedCropBox(kcm, offsets)
+    }
+
+    private fun preprocessBitmapToCHWFloatArray(bitmap: Bitmap): FloatArray {
+        val width = bitmap.width
+        val height = bitmap.height
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+
+        val floatArray = FloatArray(3 * width * height)
+
+        val mean = floatArrayOf(0.485f, 0.456f, 0.406f)
+        val std = floatArrayOf(0.229f, 0.224f, 0.225f)
+
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val pixel = pixels[y * width + x]
+
+                val r = ((pixel shr 16) and 0xFF) / 255.0f
+                val g = ((pixel shr 8) and 0xFF) / 255.0f
+                val b = (pixel and 0xFF) / 255.0f
+
+                val index = y * width + x
+
+                floatArray[index] = (r - mean[0]) / std[0]
+                floatArray[width * height + index] = (g - mean[1]) / std[1]
+                floatArray[2 * width * height + index] = (b - mean[2]) / std[2]
+            }
+        }
+
+        return floatArray
+    }
+
+    private fun getArrayShape(value: Any?): String {
+        return when (value) {
+            is Array<*> -> {
+                val first = value.firstOrNull()
+                "[${value.size}]" + getNestedShape(first)
+            }
+            is FloatArray -> "[${value.size}]"
+            else -> "unknown"
+        }
+    }
+
+    private fun getNestedShape(value: Any?): String {
+        return when (value) {
+            is Array<*> -> {
+                val first = value.firstOrNull()
+                "[${value.size}]" + getNestedShape(first)
+            }
+            is FloatArray -> "[${value.size}]"
+            else -> ""
+        }
+    }
+
+    private fun copyAssetToFile(assetName: String): File {
+        val outFile = File(context.filesDir, assetName)
+
+        if (!outFile.exists()) {
+            context.assets.open(assetName).use { input ->
+                outFile.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            }
+        }
+
+        return outFile
+    }
+
+    private fun softmax(values: FloatArray): FloatArray {
+        val maxVal = values.maxOrNull() ?: 0f
+        val exps = FloatArray(values.size)
+        var sum = 0.0
+
+        for (i in values.indices) {
+            exps[i] = kotlin.math.exp((values[i] - maxVal).toDouble()).toFloat()
+            sum += exps[i]
+        }
+
+        for (i in exps.indices) {
+            exps[i] = (exps[i] / sum).toFloat()
+        }
+
+        return exps
+    }
+
+    private fun logTopPrediction(logits: FloatArray) {
+        val probs = softmax(logits)
+
+        val indexed = probs.mapIndexed { index, prob -> index to prob }
+            .sortedByDescending { it.second }
+
+        val top1 = indexed[0]
+        Log.d("ONNX", "Top-1 label: ${classNames[top1.first]}")
+        Log.d("ONNX", "Top-1 confidence: ${top1.second}")
+
+        for (i in 0 until minOf(3, indexed.size)) {
+            val (idx, prob) = indexed[i]
+            Log.d("ONNX", "Top-${i + 1}: ${classNames[idx]} = $prob")
+        }
+
+        Log.d("ONNX", "Probabilities: ${probs.joinToString(prefix = "[", postfix = "]")}")
+    }
+
+    private fun buildAnchorGrid28x28(): List<AnchorPoint> {
+        val anchorStride = 8
+        val p = listOf(2f, 6f)   // sama seperti script Pi untuk stride 8
+        val featH = inputHeight / 16   // 14
+        val featW = inputWidth / 16    // 14
+
+        val anchors = mutableListOf<Pair<Float, Float>>()
+        for (i in p.indices) {
+            for (j in p.indices) {
+                anchors.add(Pair(p[i], p[j]))
+            }
+        }
+
+        val allAnchors = mutableListOf<AnchorPoint>()
+
+        for (fy in 0 until featH) {
+            for (fx in 0 until featW) {
+                val shiftX = fy * 16f
+                val shiftY = fx * 16f
+
+                val local = anchors.map { (ax, ay) ->
+                    AnchorPoint(ax + shiftX, ay + shiftY)
+                }
+
+                // Urutan 4 anchor untuk setiap cell, mengikuti logika dasar script Pi
+                // lalu "dipixel-shuffle" secara manual menjadi blok 2x2
+                allAnchors.add(local[0])
+                allAnchors.add(local[1])
+                allAnchors.add(local[2])
+                allAnchors.add(local[3])
+            }
+        }
+
+        return allAnchors
+    }
+
+    private fun logAnchorGridSample() {
+        val anchors = buildAnchorGrid28x28()
+        Log.d("ONNX", "Anchor grid count: ${anchors.size}")
+
+        if (anchors.isNotEmpty()) {
+            Log.d("ONNX", "Anchor[0]: (${anchors[0].x}, ${anchors[0].y})")
+            Log.d("ONNX", "Anchor[1]: (${anchors[1].x}, ${anchors[1].y})")
+            Log.d("ONNX", "Anchor[2]: (${anchors[2].x}, ${anchors[2].y})")
+            Log.d("ONNX", "Anchor[3]: (${anchors[3].x}, ${anchors[3].y})")
+        }
+    }
+
+    private fun buildKcmWeightsFromOutput(kcm: Array<Array<Array<FloatArray>>>): FloatArray {
+        val weights = FloatArray(28 * 28)
+        var idx = 0
+
+        for (y in 0 until 28) {
+            for (x in 0 until 28) {
+                val srcY = y * 8
+                val srcX = x * 8
+                weights[idx] = kcm[0][0][srcY][srcX]
+                idx++
+            }
+        }
+
+        var maxVal = weights.maxOrNull() ?: 1f
+        if (maxVal <= 0f) maxVal = 1f
+
+        for (i in weights.indices) {
+            weights[i] /= maxVal
+        }
+
+        val sum = weights.sum()
+        if (sum > 0f) {
+            for (i in weights.indices) {
+                weights[i] /= sum
+            }
+        }
+
+        return weights
+    }
+
+    private fun logKcmWeightSample(kcm: Array<Array<Array<FloatArray>>>) {
+        val weights = buildKcmWeightsFromOutput(kcm)
+
+        Log.d("ONNX", "KCM weight count: ${weights.size}")
+        Log.d("ONNX", "KCM weight sum: ${weights.sum()}")
+        Log.d("ONNX", "KCM weight[0]: ${weights[0]}")
+        Log.d("ONNX", "KCM weight[1]: ${weights[1]}")
+        Log.d("ONNX", "KCM weight[2]: ${weights[2]}")
+        Log.d("ONNX", "KCM weight[3]: ${weights[3]}")
+    }
+
+    private fun buildRegressionBoxesFromOffsets(
+        offsets: Array<Array<Array<FloatArray>>>,
+        anchors: List<AnchorPoint>
+    ): List<CropBox> {
+        val boxes = mutableListOf<CropBox>()
+
+        // offsets shape: [1][16][14][14]
+        // 16 channel = 4 anchor groups × 4 coords
+        for (fy in 0 until 14) {
+            for (fx in 0 until 14) {
+                val baseIndex = (fy * 14 + fx) * 4
+
+                for (a in 0 until 4) {
+                    val anchor = anchors[baseIndex + a]
+
+                    val dx1 = offsets[0][a * 4 + 0][fy][fx]
+                    val dy1 = offsets[0][a * 4 + 1][fy][fx]
+                    val dx2 = offsets[0][a * 4 + 2][fy][fx]
+                    val dy2 = offsets[0][a * 4 + 3][fy][fx]
+
+                    val x1 = anchor.x + dx1
+                    val y1 = anchor.y + dy1
+                    val x2 = anchor.x + dx2
+                    val y2 = anchor.y + dy2
+
+                    boxes.add(CropBox(x1, y1, x2, y2))
+                }
+            }
+        }
+
+        return boxes
+    }
+
+    private fun computeWeightedCropBox(
+        boxes: List<CropBox>,
+        weights: FloatArray
+    ): CropBox {
+        require(boxes.size == weights.size) { "Boxes and weights size mismatch" }
+
+        var x1 = 0f
+        var y1 = 0f
+        var x2 = 0f
+        var y2 = 0f
+
+        for (i in boxes.indices) {
+            x1 += boxes[i].x1 * weights[i]
+            y1 += boxes[i].y1 * weights[i]
+            x2 += boxes[i].x2 * weights[i]
+            y2 += boxes[i].y2 * weights[i]
+        }
+
+        return CropBox(x1, y1, x2, y2)
+    }
+
+    private fun sanitizeCropBox(box: CropBox): CropBox {
+        var x1 = box.x1.coerceIn(0f, 223f)
+        var y1 = box.y1.coerceIn(0f, 223f)
+        var x2 = box.x2.coerceIn(0f, 223f)
+        var y2 = box.y2.coerceIn(0f, 223f)
+
+        if (x2 < x1) {
+            val temp = x1
+            x1 = x2
+            x2 = temp
+        }
+
+        if (y2 < y1) {
+            val temp = y1
+            y1 = y2
+            y2 = temp
+        }
+
+        return CropBox(x1, y1, x2, y2)
+    }
+
+    private fun logPredictedCropBox(
+        kcm: Array<Array<Array<FloatArray>>>,
+        offsets: Array<Array<Array<FloatArray>>>
+    ): CropBox {
+        val anchors = buildAnchorGrid28x28()
+        val weights = buildKcmWeightsFromOutput(kcm)
+        val boxes = buildRegressionBoxesFromOffsets(offsets, anchors)
+        val finalBox = sanitizeCropBox(computeWeightedCropBox(boxes, weights))
+
+        Log.d("ONNX", "Candidate box count: ${boxes.size}")
+        Log.d("ONNX", "Predicted crop box 224: [${finalBox.x1}, ${finalBox.y1}, ${finalBox.x2}, ${finalBox.y2}]")
+
+        return finalBox
+    }
+
+    private fun scaleCropBoxToOriginal(
+        box: CropBox,
+        originalWidth: Int,
+        originalHeight: Int
+    ): CropBox {
+        var x1 = (box.x1 / 224f) * originalWidth
+        var y1 = (box.y1 / 224f) * originalHeight
+        var x2 = (box.x2 / 224f) * originalWidth
+        var y2 = (box.y2 / 224f) * originalHeight
+
+        x1 = x1.coerceIn(0f, (originalWidth - 1).toFloat())
+        y1 = y1.coerceIn(0f, (originalHeight - 1).toFloat())
+        x2 = x2.coerceIn(0f, (originalWidth - 1).toFloat())
+        y2 = y2.coerceIn(0f, (originalHeight - 1).toFloat())
+
+        if (x2 < x1) {
+            val temp = x1
+            x1 = x2
+            x2 = temp
+        }
+
+        if (y2 < y1) {
+            val temp = y1
+            y1 = y2
+            y2 = temp
+        }
+
+        return CropBox(x1, y1, x2, y2)
+    }
+
+    private fun cropBitmap(bitmap: Bitmap, box: CropBox): Bitmap {
+        val x1 = box.x1.toInt().coerceIn(0, bitmap.width - 1)
+        val y1 = box.y1.toInt().coerceIn(0, bitmap.height - 1)
+        val x2 = box.x2.toInt().coerceIn(0, bitmap.width - 1)
+        val y2 = box.y2.toInt().coerceIn(0, bitmap.height - 1)
+
+        val cropWidth = (x2 - x1).coerceAtLeast(1)
+        val cropHeight = (y2 - y1).coerceAtLeast(1)
+
+        return Bitmap.createBitmap(bitmap, x1, y1, cropWidth, cropHeight)
+    }
+
+    private fun saveBitmapToInternalStorage(bitmap: Bitmap, fileName: String): File {
+        val outFile = File(context.filesDir, fileName)
+
+        FileOutputStream(outFile).use { outputStream ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 95, outputStream)
+        }
+
+        return outFile
+    }
+
+    fun runImageInferenceAndReturnLogits(imageAssetName: String): FloatArray {
+        val currentSession = session ?: throw IllegalStateException("ONNX session is null")
+        val inputName = currentSession.inputInfo.keys.first()
+
+        val bitmap = context.assets.open(imageAssetName).use { input ->
+            BitmapFactory.decodeStream(input)
+        } ?: throw IllegalStateException("Failed to decode image: $imageAssetName")
+
+        val resized = Bitmap.createScaledBitmap(bitmap, 224, 224, true)
+        val inputData = preprocessBitmapToCHWFloatArray(resized)
+        val inputShape = longArrayOf(1, 3, 224, 224)
+
+        val inputTensor = OnnxTensor.createTensor(
+            env,
+            FloatBuffer.wrap(inputData),
+            inputShape
+        )
+
+        inputTensor.use { tensor ->
+            currentSession.run(mapOf(inputName to tensor)).use { results ->
+                val logits = results[0].value as Array<FloatArray>
+                return logits[0]
+            }
+        }
+    }
+
+    fun runImageFileInferenceAndReturnTop1(imageFileName: String): Pair<String, Float> {
+        val currentSession = session ?: throw IllegalStateException("ONNX session is null")
+        val inputName = currentSession.inputInfo.keys.first()
+
+        val imageFile = File(context.filesDir, imageFileName)
+        if (!imageFile.exists()) {
+            throw IllegalStateException("Image file not found: ${imageFile.absolutePath}")
+        }
+
+        val bitmap = BitmapFactory.decodeFile(imageFile.absolutePath)
+            ?: throw IllegalStateException("Failed to decode image file: ${imageFile.absolutePath}")
+
+        val resized = Bitmap.createScaledBitmap(bitmap, 224, 224, true)
+        val inputData = preprocessBitmapToCHWFloatArray(resized)
+        val inputShape = longArrayOf(1, 3, 224, 224)
+
+        val inputTensor = OnnxTensor.createTensor(
+            env,
+            FloatBuffer.wrap(inputData),
+            inputShape
+        )
+
+        inputTensor.use { tensor ->
+            currentSession.run(mapOf(inputName to tensor)).use { results ->
+                val logits = (results[0].value as Array<FloatArray>)[0]
+                val probs = softmax(logits)
+
+                var bestIdx = 0
+                var bestProb = probs[0]
+                for (i in 1 until probs.size) {
+                    if (probs[i] > bestProb) {
+                        bestProb = probs[i]
+                        bestIdx = i
+                    }
+                }
+
+                return Pair(classNames[bestIdx], bestProb)
+            }
+        }
+    }
+
+    fun runBitmapInferenceAndReturnTop1(bitmap: Bitmap): Pair<String, Float> {
+        val currentSession = session ?: throw IllegalStateException("ONNX session is null")
+        val inputName = currentSession.inputInfo.keys.first()
+
+        val resized = Bitmap.createScaledBitmap(bitmap, 224, 224, true)
+        val inputData = preprocessBitmapToCHWFloatArray(resized)
+        val inputShape = longArrayOf(1, 3, 224, 224)
+
+        val inputTensor = OnnxTensor.createTensor(
+            env,
+            FloatBuffer.wrap(inputData),
+            inputShape
+        )
+
+        inputTensor.use { tensor ->
+            currentSession.run(mapOf(inputName to tensor)).use { results ->
+                val logits = (results[0].value as Array<FloatArray>)[0]
+                val probs = softmax(logits)
+
+                var bestIdx = 0
+                var bestProb = probs[0]
+                for (i in 1 until probs.size) {
+                    if (probs[i] > bestProb) {
+                        bestProb = probs[i]
+                        bestIdx = i
+                    }
+                }
+
+                return Pair(classNames[bestIdx], bestProb)
+            }
+        }
+    }
+
+    fun runBitmapInferenceAndReturnCropBox(bitmap: Bitmap): CropBox {
+        val currentSession = session ?: throw IllegalStateException("ONNX session is null")
+        val inputName = currentSession.inputInfo.keys.first()
+
+        val originalWidth = bitmap.width
+        val originalHeight = bitmap.height
+
+        val resized = Bitmap.createScaledBitmap(bitmap, 224, 224, true)
+        val inputData = preprocessBitmapToCHWFloatArray(resized)
+        val inputShape = longArrayOf(1, 3, 224, 224)
+
+        val inputTensor = OnnxTensor.createTensor(
+            env,
+            FloatBuffer.wrap(inputData),
+            inputShape
+        )
+
+        inputTensor.use { tensor ->
+            currentSession.run(mapOf(inputName to tensor)).use { results ->
+                val kcm = results[1].value as Array<Array<Array<FloatArray>>>
+                val offsets = results[2].value as Array<Array<Array<FloatArray>>>
+
+                val predictedBox224 = logPredictedCropBox(kcm, offsets)
+                return scaleCropBoxToOriginal(predictedBox224, originalWidth, originalHeight)
+            }
+        }
+    }
+
+    fun runBitmapInferenceLive(bitmap: Bitmap): LiveInferenceResult {
+        val currentSession = session ?: throw IllegalStateException("ONNX session is null")
+        val inputName = currentSession.inputInfo.keys.first()
+
+        val originalWidth = bitmap.width
+        val originalHeight = bitmap.height
+
+        val resized = Bitmap.createScaledBitmap(bitmap, 224, 224, true)
+        val inputData = preprocessBitmapToCHWFloatArray(resized)
+        val inputShape = longArrayOf(1, 3, 224, 224)
+
+        val inputTensor = OnnxTensor.createTensor(
+            env,
+            FloatBuffer.wrap(inputData),
+            inputShape
+        )
+
+        inputTensor.use { tensor ->
+            currentSession.run(mapOf(inputName to tensor)).use { results ->
+                val logits = (results[0].value as Array<FloatArray>)[0]
+                val kcm = results[1].value as Array<Array<Array<FloatArray>>>
+                val offsets = results[2].value as Array<Array<Array<FloatArray>>>
+
+                val probs = softmax(logits)
+
+                var bestIdx = 0
+                var bestProb = probs[0]
+                for (i in 1 until probs.size) {
+                    if (probs[i] > bestProb) {
+                        bestProb = probs[i]
+                        bestIdx = i
+                    }
+                }
+
+                val predictedBox224 = logPredictedCropBox(kcm, offsets)
+                val predictedBoxOriginal = scaleCropBoxToOriginal(
+                    predictedBox224,
+                    originalWidth,
+                    originalHeight
+                )
+                val kcm2d = kcm[0][0]
+
+                return LiveInferenceResult(
+                    label = classNames[bestIdx],
+                    confidence = bestProb,
+                    cropBox = predictedBoxOriginal,
+                    kcmMap = kcm2d,
+                    allProbs = probs
+                )
+            }
+        }
+    }
+
+    fun cropBitmapWithBox(bitmap: Bitmap, box: CropBox): Bitmap {
+        return cropBitmap(bitmap, box)
+    }
+}

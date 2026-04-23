@@ -1,0 +1,1548 @@
+package com.example.cacnet_ghostnet
+
+import android.Manifest
+import android.content.ContentValues
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageFormat
+import android.graphics.Matrix
+import android.graphics.Rect
+import android.graphics.YuvImage
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import android.util.Log
+import androidx.camera.core.AspectRatio
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import kotlinx.coroutines.launch
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import com.example.cacnet_ghostnet.onnx.OnnxHelper
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.OutputStream
+import java.text.SimpleDateFormat
+import java.util.ArrayDeque
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+import kotlin.math.abs
+import kotlin.math.exp
+
+// ── Color palette matching Pi demo ───────────────────────────────────────────
+private val C_ACCENT   = Color(0xFF00D2AA)   // teal
+private val C_ORANGE   = Color(0xFFFFA028)   // orange
+private val C_MUTED    = Color(0xFF787878)   // grey label
+private val C_WHITE    = Color(0xFFE6E6E6)   // near-white
+private val C_BG       = Color(0xFF0F0F0F)   // near-black panel bg
+private val C_RED      = Color(0xFFDC4040)   // bench recording
+private val C_GREEN    = Color(0xFF00D2AA)   // box corners (same as accent)
+
+// ── Data classes ──────────────────────────────────────────────────────────────
+data class FrameSize(val width: Int, val height: Int)
+data class CapturePaths(
+    val originalPath: String,
+    val overlayPath: String,
+    val cropPath: String
+)
+data class GalleryCapture(
+    val id: String,
+    val originalPath: String,
+    val overlayPath: String,
+    val cropPath: String
+)
+
+enum class PreviewPosition { TOP_RIGHT, BOTTOM_RIGHT, BOTTOM_LEFT }
+enum class CropMode { FREE, LOCKED }
+
+// ── Stable label smoother (ported from Pi StableLabelSmoother) ────────────────
+class StableLabelSmoother(
+    private val numClasses: Int,
+    private val windowSize: Int = 12,
+    private val minConf: Float = 0.50f
+) {
+    private val hist = ArrayDeque<FloatArray>()
+    private var currentIdx: Int? = null
+
+    fun update(probs: FloatArray): Triple<Int, Float, FloatArray> {
+        if (hist.size >= windowSize) hist.pollFirst()
+        hist.addLast(probs.clone())
+
+        val avg = FloatArray(numClasses) { i -> hist.map { it[i] }.average().toFloat() }
+        val idx = avg.indices.maxByOrNull { avg[it] } ?: 0
+        val conf = avg[idx]
+
+        if (currentIdx == null) {
+            currentIdx = idx
+        } else if (idx != currentIdx && conf >= minConf) {
+            currentIdx = idx
+        }
+        return Triple(currentIdx!!, conf, avg)
+    }
+
+    fun reset() {
+        hist.clear()
+        currentIdx = null
+    }
+}
+
+// ── Benchmark row ─────────────────────────────────────────────────────────────
+data class BenchmarkRow(
+    val frameIdx: Int,
+    val timestampMs: Long,
+    val latencyMs: Float,
+    val fps: Float,
+    val label: String,
+    val confidence: Float,
+    val boxX1: Int, val boxY1: Int, val boxX2: Int, val boxY2: Int,
+    val heatmapOn: Boolean,
+    val heatmapAlpha: Float
+)
+
+// ── Main screen ───────────────────────────────────────────────────────────────
+@Composable
+fun CameraPreviewScreen() {
+    val context = LocalContext.current
+
+    val onnxHelper = remember {
+        OnnxHelper(context).apply {
+            init("E1_ghostnet_best-FCDB_iou_full.onnx")
+        }
+    }
+
+    val smoother = remember { StableLabelSmoother(numClasses = 9, windowSize = 12, minConf = 0.50f) }
+    val imageCaptureRef = remember { mutableStateOf<ImageCapture?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+
+    val previewView = remember { PreviewView(context) }
+    val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
+
+    // ── Inference state ───────────────────────────────────────────────────────
+    var liveLabel by remember { mutableStateOf("Waiting…") }
+    var liveConfidence by remember { mutableStateOf(0f) }
+    var liveCropBox by remember { mutableStateOf<OnnxHelper.CropBox?>(null) }
+    var liveCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var analyzedFrames by remember { mutableStateOf(0) }
+    var liveFrameSize by remember { mutableStateOf(FrameSize(480, 640)) }
+    var liveKcmBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var latestFrameBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var latencyMs by remember { mutableStateOf(0f) }
+    var liveFps by remember { mutableStateOf(0f) }
+    var lastFrameTimeMs by remember { mutableStateOf(0L) }
+
+    // ── UI toggle states ──────────────────────────────────────────────────────
+    var showInfoPanel by remember { mutableStateOf(false) }         // [I]
+    var showCropPreview by remember { mutableStateOf(true) }        // [P]
+    var heatmapOn by remember { mutableStateOf(true) }              // [H]
+    var heatmapAlpha by remember { mutableStateOf(0.15f) }          // [[ / ]]
+    var showAlphaSlider by remember { mutableStateOf(false) }
+    var previewPosition by remember { mutableStateOf(PreviewPosition.BOTTOM_RIGHT) }
+    var selectedRatio by remember { mutableStateOf("3:4") }
+    val isThreeFour = selectedRatio == "3:4"
+    var useFrontCamera by remember { mutableStateOf(false) }
+
+    // ── Grid & Level state ────────────────────────────────────────────────────
+    var showGrid  by remember { mutableStateOf(false) }
+    var showLevel by remember { mutableStateOf(false) }
+    var levelAngleDeg by remember { mutableStateOf(0f) }
+    var cropMode  by remember { mutableStateOf(CropMode.FREE) }
+
+    // ── Benchmark state ───────────────────────────────────────────────────────
+    var benchmarkActive by remember { mutableStateOf(false) }
+    var benchmarkRows = remember { mutableListOf<BenchmarkRow>() }
+    var benchmarkFrameCount by remember { mutableStateOf(0) }
+
+    // ── Save / gallery state ──────────────────────────────────────────────────
+    var lastSavedThumbnail by remember { mutableStateOf<Bitmap?>(null) }
+    var lastSavedPaths by remember { mutableStateOf<CapturePaths?>(null) }
+    var showResultViewer by remember { mutableStateOf(false) }
+    var showGalleryViewer by remember { mutableStateOf(false) }
+    var selectedGalleryCapture by remember { mutableStateOf<CapturePaths?>(null) }
+    var showSavePopup by remember { mutableStateOf(false) }
+    var savePopupCountdown by remember { mutableStateOf(2.0f) }
+
+    // ── Camera aspect ratio switch ────────────────────────────────────────────
+    LaunchedEffect(selectedRatio) {
+        // Kedua mode kini pakai container ber-aspectRatio → FIT_CENTER untuk keduanya
+        // agar frame kamera tidak di-crop dan tepat mengisi kotak rasio yang sudah ditentukan
+        previewView.scaleType = PreviewView.ScaleType.FIT_CENTER
+    }
+
+    // ── Camera + inference loop ───────────────────────────────────────────────
+    LaunchedEffect(selectedRatio, useFrontCamera) {
+        val hasCam = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasCam) return@LaunchedEffect
+
+        val cameraAspectRatio = if (selectedRatio == "3:4") AspectRatio.RATIO_4_3 else AspectRatio.RATIO_16_9
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+        val cameraProvider = cameraProviderFuture.get()
+
+        val preview = Preview.Builder().setTargetAspectRatio(cameraAspectRatio).build()
+        preview.setSurfaceProvider(previewView.surfaceProvider)
+
+        val imageAnalyzer = ImageAnalysis.Builder()
+            .setTargetAspectRatio(cameraAspectRatio)
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+            .also { analysis ->
+                analysis.setAnalyzer(cameraExecutor) { imageProxy ->
+                    try {
+                        analyzedFrames += 1
+                        if (analyzedFrames % 3 == 0) {      // ~every 3 frames for smooth FPS
+                            val rawBitmap = imageProxyToBitmap(imageProxy)
+                            val frameBitmap = rotateBitmap(rawBitmap, imageProxy.imageInfo.rotationDegrees)
+                            latestFrameBitmap = frameBitmap
+
+                            val rotated = imageProxy.imageInfo.rotationDegrees == 90 ||
+                                    imageProxy.imageInfo.rotationDegrees == 270
+                            liveFrameSize = if (rotated) FrameSize(imageProxy.height, imageProxy.width)
+                            else FrameSize(imageProxy.width, imageProxy.height)
+
+                            val t0 = System.currentTimeMillis()
+                            val result = onnxHelper.runBitmapInferenceLive(frameBitmap)
+                            val inferMs = (System.currentTimeMillis() - t0).toFloat()
+                            latencyMs = inferMs
+
+                            // FPS
+                            val now = System.currentTimeMillis()
+                            val dt = now - lastFrameTimeMs
+                            if (lastFrameTimeMs > 0 && dt > 0) {
+                                val instFps = 1000f / dt
+                                liveFps = if (liveFps == 0f) instFps else (0.9f * liveFps + 0.1f * instFps)
+                            }
+                            lastFrameTimeMs = now
+
+                            // Stable smoother
+                            val (stableIdx, stableConf, _) = smoother.update(result.allProbs ?: floatArrayOf(result.confidence))
+                            liveLabel = result.label
+                            liveConfidence = result.confidence
+                            liveCropBox = result.cropBox
+                            liveCropBitmap = onnxHelper.cropBitmapWithBox(frameBitmap, result.cropBox)
+
+                            if (heatmapOn) {
+                                liveKcmBitmap = makeKcmHeatmapBitmap(
+                                    kcm = result.kcmMap,
+                                    targetWidth = frameBitmap.width,
+                                    targetHeight = frameBitmap.height
+                                )
+                            } else {
+                                liveKcmBitmap = null
+                            }
+
+                            // Benchmark recording
+                            if (benchmarkActive) {
+                                val box = result.cropBox
+                                benchmarkRows.add(
+                                    BenchmarkRow(
+                                        frameIdx = analyzedFrames,
+                                        timestampMs = now,
+                                        latencyMs = inferMs,
+                                        fps = liveFps,
+                                        label = result.label,
+                                        confidence = result.confidence,
+                                        boxX1 = box.x1.toInt(), boxY1 = box.y1.toInt(),
+                                        boxX2 = box.x2.toInt(), boxY2 = box.y2.toInt(),
+                                        heatmapOn = heatmapOn,
+                                        heatmapAlpha = heatmapAlpha
+                                    )
+                                )
+                                benchmarkFrameCount = benchmarkRows.size
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Log.e("CAMERA", "Inference error", e)
+                    } finally {
+                        imageProxy.close()
+                    }
+                }
+            }
+
+        // HD ImageCapture — full sensor resolution for shutter saves
+        val imageCapture = ImageCapture.Builder()
+            .setTargetAspectRatio(cameraAspectRatio)
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+            .build()
+        imageCaptureRef.value = imageCapture
+
+        val cameraSelector = if (useFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA
+        else CameraSelector.DEFAULT_BACK_CAMERA
+
+        cameraProvider.unbindAll()
+        cameraProvider.bindToLifecycle(
+            context as androidx.lifecycle.LifecycleOwner,
+            cameraSelector,
+            preview,
+            imageCapture,
+            imageAnalyzer
+        )
+    }
+
+    // ── Accelerometer for level guide ────────────────────────────────────────
+    DisposableEffect(showLevel) {
+        if (!showLevel) return@DisposableEffect onDispose {}
+        val sensorManager = context.getSystemService(
+            android.content.Context.SENSOR_SERVICE
+        ) as android.hardware.SensorManager
+        val accel = sensorManager.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)
+        val listener = object : android.hardware.SensorEventListener {
+            override fun onSensorChanged(event: android.hardware.SensorEvent) {
+                val ax = event.values[0]
+                val ay = event.values[1]
+                levelAngleDeg = Math.toDegrees(
+                    kotlin.math.atan2(ax.toDouble(), ay.toDouble())
+                ).toFloat()
+            }
+            override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) {}
+        }
+        sensorManager.registerListener(
+            listener, accel,
+            android.hardware.SensorManager.SENSOR_DELAY_UI
+        )
+        onDispose { sensorManager.unregisterListener(listener) }
+    }
+
+    // ── Shutter action — HD capture via ImageCapture, crop box scaled up ─────
+    // rememberUpdatedState ensures lambda always reads latest Compose state
+    val currentCropBoxState  = rememberUpdatedState(liveCropBox)
+    val currentLabelState    = rememberUpdatedState(liveLabel)
+    val currentConfState     = rememberUpdatedState(liveConfidence)
+    val currentFrameSizeState = rememberUpdatedState(liveFrameSize)
+
+    val onShutterClick: () -> Unit = {
+        val capture = imageCaptureRef.value
+        // Snapshot values at tap time
+        val snappedBox   = currentCropBoxState.value
+        val snappedLabel = currentLabelState.value
+        val snappedConf  = currentConfState.value
+        val snappedFrame = currentFrameSizeState.value
+
+        if (capture == null) {
+            Log.w("CAMERA", "ImageCapture not ready yet — ignored")
+        } else {
+            capture.takePicture(
+                ContextCompat.getMainExecutor(context),
+                object : ImageCapture.OnImageCapturedCallback() {
+                    override fun onCaptureSuccess(imageProxy: ImageProxy) {
+                        try {
+                            // ImageCapture delivers JPEG — decode directly from buffer, NOT NV21
+                            val jpegBuffer = imageProxy.planes[0].buffer
+                            val jpegBytes = ByteArray(jpegBuffer.remaining())
+                            jpegBuffer.get(jpegBytes)
+                            val rawBitmap = BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size)
+                                ?: throw IllegalStateException("Failed to decode JPEG from ImageCapture")
+                            val hdBitmap = rotateBitmap(rawBitmap, imageProxy.imageInfo.rotationDegrees)
+                            imageProxy.close()
+
+                            // Scale crop box from low-res analysis coords → HD coords
+                            val hdCropBox = snappedBox?.let { box ->
+                                val sx = hdBitmap.width.toFloat()  / snappedFrame.width
+                                val sy = hdBitmap.height.toFloat() / snappedFrame.height
+                                OnnxHelper.CropBox(
+                                    x1 = (box.x1 * sx).coerceIn(0f, (hdBitmap.width  - 1).toFloat()),
+                                    y1 = (box.y1 * sy).coerceIn(0f, (hdBitmap.height - 1).toFloat()),
+                                    x2 = (box.x2 * sx).coerceIn(0f, (hdBitmap.width  - 1).toFloat()),
+                                    y2 = (box.y2 * sy).coerceIn(0f, (hdBitmap.height - 1).toFloat())
+                                )
+                            }
+
+                            val finalCropBox = if (cropMode == CropMode.LOCKED && hdCropBox != null) {
+                                val ratioWH = if (selectedRatio == "3:4") 3f / 4f else 9f / 16f
+                                lockBoxToRatio(hdCropBox, ratioWH, hdBitmap.width.toFloat(), hdBitmap.height.toFloat())
+                            } else hdCropBox
+
+                            val hdCrop = if (finalCropBox != null)
+                                onnxHelper.cropBitmapWithBox(hdBitmap, finalCropBox) else hdBitmap
+                            // Buat kcmBitmap HD dengan ukuran frame HD untuk overlay
+                            val hdKcmBitmap = liveKcmBitmap?.let { kcm ->
+                                android.graphics.Bitmap.createScaledBitmap(kcm, hdBitmap.width, hdBitmap.height, true)
+                            }
+                            val overlay = makeOverlayBitmap(hdBitmap, hdCropBox, snappedLabel, snappedConf, hdKcmBitmap, heatmapAlpha)
+                            val saved   = saveCaptureSet(context, hdBitmap, overlay, hdCrop)
+
+                            Log.d("CAMERA", "HD saved: ${hdBitmap.width}x${hdBitmap.height} → ${saved.originalPath}")
+
+                            // Update Compose state on main thread via coroutineScope
+                            coroutineScope.launch {
+                                lastSavedThumbnail  = hdCrop
+                                lastSavedPaths      = CapturePaths(saved.originalPath, saved.overlayPath, saved.cropPath)
+                                selectedGalleryCapture = lastSavedPaths
+                                showSavePopup       = true
+                                savePopupCountdown  = 2.0f
+                            }
+                        } catch (e: Exception) {
+                            imageProxy.close()
+                            Log.e("CAMERA", "HD save failed: ${e.message}", e)
+                        }
+                    }
+                    override fun onError(exception: ImageCaptureException) {
+                        Log.e("CAMERA", "takePicture error: ${exception.message}", exception)
+                    }
+                }
+            )
+        }
+    }
+
+    // ── Save popup countdown ──────────────────────────────────────────────────
+    LaunchedEffect(showSavePopup) {
+        if (showSavePopup) {
+            val steps = 40
+            repeat(steps) {
+                kotlinx.coroutines.delay(50)
+                savePopupCountdown -= (2.0f / steps)
+            }
+            showSavePopup = false
+        }
+    }
+
+    // ── Benchmark stop → save CSV ─────────────────────────────────────────────
+    fun stopBenchmark() {
+        benchmarkActive = false
+        if (benchmarkRows.isNotEmpty()) {
+            saveBenchmarkCsv(context, benchmarkRows.toList())
+            benchmarkRows.clear()
+            benchmarkFrameCount = 0
+        }
+    }
+
+    // ── Root layout ───────────────────────────────────────────────────────────
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        // Full-screen screens
+        if (showGalleryViewer) {
+            GalleryViewerScreen(
+                onClose = { showGalleryViewer = false },
+                onOpenCapture = { capture ->
+                    selectedGalleryCapture = capture
+                    showGalleryViewer = false
+                    showResultViewer = true
+                }
+            )
+            return@Box
+        }
+        if (showResultViewer && selectedGalleryCapture != null) {
+            ResultViewerScreen(
+                capturePaths = selectedGalleryCapture!!,
+                onClose = { showResultViewer = false }
+            )
+            return@Box
+        }
+
+        // ── Camera preview area ───────────────────────────────────────────────
+        if (isThreeFour) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CameraContent(
+                        previewView = previewView,
+                        liveCropBox = liveCropBox,
+                        liveLabel = liveLabel,
+                        liveConfidence = liveConfidence,
+                        frameSize = liveFrameSize,
+                        useFillCenter = false,
+                        liveKcmBitmap = if (heatmapOn) liveKcmBitmap else null,
+                        heatmapAlpha = heatmapAlpha,
+                        showGrid = showGrid,
+                        showLevel = showLevel,
+                        levelAngleDeg = levelAngleDeg,
+                        cropMode = cropMode,
+                        selectedRatio = selectedRatio,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(3f / 4f)
+                    )
+                    // Crop preview card
+                    if (showCropPreview) {
+                        liveCropBitmap?.let { bmp ->
+                            CropPreviewCard(
+                                cropBitmap = bmp,
+                                position = previewPosition,
+                                modifier = Modifier
+                                    .align(previewPosition.toBoxAlignment())
+                                    .padding(previewPosition.toPadding(isThreeFour))
+                            )
+                        }
+                    }
+                    // Info panel
+                    if (showInfoPanel) {
+                        InfoPanel(
+                            liveLabel = liveLabel,
+                            liveConfidence = liveConfidence,
+                            selectedRatio = selectedRatio,
+                            frameSize = liveFrameSize,
+                            latencyMs = latencyMs,
+                            liveFps = liveFps,
+                            heatmapOn = heatmapOn,
+                            heatmapAlpha = heatmapAlpha,
+                            benchmarkActive = benchmarkActive,
+                            benchmarkFrameCount = benchmarkFrameCount,
+                            liveCropBox = liveCropBox,
+                            modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(10.dp)
+                        )
+                    } else {
+                        MinimalHint(
+                            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(10.dp),
+                            onTap = { showInfoPanel = true }
+                        )
+                    }
+                }
+                Box(modifier = Modifier.fillMaxWidth().background(Color.Black)) {
+                    BottomBarContent(
+                        selectedRatio = selectedRatio,
+                        onRatioChange = { selectedRatio = it },
+                        lastSavedThumbnail = lastSavedThumbnail,
+                        onThumbnailClick = { showGalleryViewer = true },
+                        onShutterClick = onShutterClick,
+                        showInfoPanel = showInfoPanel, onToggleInfo = { showInfoPanel = !showInfoPanel },
+                        showCropPreview = showCropPreview, onToggleCropPreview = { showCropPreview = !showCropPreview },
+                        heatmapOn = heatmapOn, onToggleHeatmap = { heatmapOn = !heatmapOn },
+                        showAlphaSlider = showAlphaSlider, onToggleAlpha = { showAlphaSlider = !showAlphaSlider },
+                        heatmapAlpha = heatmapAlpha, onAlphaChange = { heatmapAlpha = it },
+                        benchmarkActive = benchmarkActive,
+                        onToggleBenchmark = {
+                            if (benchmarkActive) stopBenchmark()
+                            else { benchmarkActive = true; benchmarkRows.clear(); benchmarkFrameCount = 0 }
+                        },
+                        previewPosition = previewPosition,
+                        onCyclePreviewPos = {
+                            previewPosition = when (previewPosition) {
+                                PreviewPosition.BOTTOM_RIGHT -> PreviewPosition.BOTTOM_LEFT
+                                PreviewPosition.BOTTOM_LEFT -> PreviewPosition.TOP_RIGHT
+                                PreviewPosition.TOP_RIGHT -> PreviewPosition.BOTTOM_RIGHT
+                            }
+                        },
+                        useFrontCamera = useFrontCamera,
+                        onToggleCamera = { useFrontCamera = !useFrontCamera },
+                        showGrid = showGrid, onToggleGrid = { showGrid = !showGrid },
+                        showLevel = showLevel, onToggleLevel = { showLevel = !showLevel },
+                        cropMode = cropMode, onToggleCropMode = { cropMode = if (cropMode == CropMode.FREE) CropMode.LOCKED else CropMode.FREE }
+                    )
+                }
+            }
+        } else {
+            // 9:16 — sama strukturnya dengan 3:4: Column { camera box + bottom bar }
+            // Ini mencegah kamera "bleeding" ke status bar dan nav bar
+            Column(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CameraContent(
+                        previewView = previewView,
+                        liveCropBox = liveCropBox,
+                        liveLabel = liveLabel,
+                        liveConfidence = liveConfidence,
+                        frameSize = liveFrameSize,
+                        useFillCenter = true,
+                        liveKcmBitmap = if (heatmapOn) liveKcmBitmap else null,
+                        heatmapAlpha = heatmapAlpha,
+                        showGrid = showGrid,
+                        showLevel = showLevel,
+                        levelAngleDeg = levelAngleDeg,
+                        cropMode = cropMode,
+                        selectedRatio = selectedRatio,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(9f / 16f)
+                    )
+                    // Crop preview card
+                    if (showCropPreview) {
+                        liveCropBitmap?.let { bmp ->
+                            CropPreviewCard(
+                                cropBitmap = bmp,
+                                position = previewPosition,
+                                modifier = Modifier
+                                    .align(previewPosition.toBoxAlignment())
+                                    .padding(previewPosition.toPadding(isThreeFour))
+                            )
+                        }
+                    }
+                    // Info panel
+                    if (showInfoPanel) {
+                        InfoPanel(
+                            liveLabel = liveLabel,
+                            liveConfidence = liveConfidence,
+                            selectedRatio = selectedRatio,
+                            frameSize = liveFrameSize,
+                            latencyMs = latencyMs,
+                            liveFps = liveFps,
+                            heatmapOn = heatmapOn,
+                            heatmapAlpha = heatmapAlpha,
+                            benchmarkActive = benchmarkActive,
+                            benchmarkFrameCount = benchmarkFrameCount,
+                            liveCropBox = liveCropBox,
+                            modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(10.dp)
+                        )
+                    } else {
+                        MinimalHint(
+                            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(10.dp),
+                            onTap = { showInfoPanel = true }
+                        )
+                    }
+                }
+                Box(modifier = Modifier.fillMaxWidth().background(Color.Black)) {
+                    BottomBarContent(
+                        selectedRatio = selectedRatio,
+                        onRatioChange = { selectedRatio = it },
+                        lastSavedThumbnail = lastSavedThumbnail,
+                        onThumbnailClick = { if (lastSavedPaths != null) showResultViewer = true },
+                        onShutterClick = onShutterClick,
+                        showInfoPanel = showInfoPanel, onToggleInfo = { showInfoPanel = !showInfoPanel },
+                        showCropPreview = showCropPreview, onToggleCropPreview = { showCropPreview = !showCropPreview },
+                        heatmapOn = heatmapOn, onToggleHeatmap = { heatmapOn = !heatmapOn },
+                        showAlphaSlider = showAlphaSlider, onToggleAlpha = { showAlphaSlider = !showAlphaSlider },
+                        heatmapAlpha = heatmapAlpha, onAlphaChange = { heatmapAlpha = it },
+                        benchmarkActive = benchmarkActive,
+                        onToggleBenchmark = {
+                            if (benchmarkActive) stopBenchmark()
+                            else { benchmarkActive = true; benchmarkRows.clear(); benchmarkFrameCount = 0 }
+                        },
+                        previewPosition = previewPosition,
+                        onCyclePreviewPos = {
+                            previewPosition = when (previewPosition) {
+                                PreviewPosition.BOTTOM_RIGHT -> PreviewPosition.BOTTOM_LEFT
+                                PreviewPosition.BOTTOM_LEFT -> PreviewPosition.TOP_RIGHT
+                                PreviewPosition.TOP_RIGHT -> PreviewPosition.BOTTOM_RIGHT
+                            }
+                        },
+                        useFrontCamera = useFrontCamera,
+                        onToggleCamera = { useFrontCamera = !useFrontCamera },
+                        showGrid = showGrid, onToggleGrid = { showGrid = !showGrid },
+                        showLevel = showLevel, onToggleLevel = { showLevel = !showLevel },
+                        cropMode = cropMode, onToggleCropMode = { cropMode = if (cropMode == CropMode.FREE) CropMode.LOCKED else CropMode.FREE }
+                    )
+                }
+            }
+        }
+
+        // ── Save popup (PHOTO SAVED + countdown) ──────────────────────────────
+        if (showSavePopup) {
+            SavePopup(
+                secondsLeft = savePopupCountdown,
+                cropBitmap = lastSavedThumbnail,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp)
+            )
+        }
+    }
+}
+
+// ── PreviewPosition helpers ───────────────────────────────────────────────────
+fun PreviewPosition.toBoxAlignment(): Alignment = when (this) {
+    PreviewPosition.TOP_RIGHT -> Alignment.TopEnd
+    PreviewPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
+    PreviewPosition.BOTTOM_LEFT -> Alignment.BottomStart
+}
+fun PreviewPosition.toPadding(isThreeFour: Boolean): androidx.compose.foundation.layout.PaddingValues {
+    val bottom = if (isThreeFour) 8.dp else 8.dp
+    return when (this) {
+        PreviewPosition.TOP_RIGHT -> PaddingValues(top = 10.dp, end = 10.dp)
+        PreviewPosition.BOTTOM_RIGHT -> PaddingValues(bottom = bottom, end = 10.dp)
+        PreviewPosition.BOTTOM_LEFT -> PaddingValues(bottom = bottom, start = 10.dp)
+    }
+}
+
+// ── Crop box ratio locker ─────────────────────────────────────────────────────
+private fun lockBoxToRatio(
+    box: OnnxHelper.CropBox,
+    targetRatioWH: Float,
+    frameW: Float,
+    frameH: Float
+): OnnxHelper.CropBox {
+    val cx = (box.x1 + box.x2) / 2f
+    val cy = (box.y1 + box.y2) / 2f
+    val boxW = box.x2 - box.x1
+    val boxH = box.y2 - box.y1
+    val newW: Float
+    val newH: Float
+    if (boxW / boxH.coerceAtLeast(1f) > targetRatioWH) {
+        newW = boxW; newH = boxW / targetRatioWH
+    } else {
+        newH = boxH; newW = boxH * targetRatioWH
+    }
+    return OnnxHelper.CropBox(
+        x1 = (cx - newW / 2f).coerceIn(0f, frameW),
+        y1 = (cy - newH / 2f).coerceIn(0f, frameH),
+        x2 = (cx + newW / 2f).coerceIn(0f, frameW),
+        y2 = (cy + newH / 2f).coerceIn(0f, frameH)
+    )
+}
+
+// ── CameraContent ─────────────────────────────────────────────────────────────
+@Composable
+private fun CameraContent(
+    previewView: PreviewView,
+    liveCropBox: OnnxHelper.CropBox?,
+    liveLabel: String,
+    liveConfidence: Float,
+    liveKcmBitmap: Bitmap?,
+    heatmapAlpha: Float,
+    frameSize: FrameSize,
+    useFillCenter: Boolean,
+    showGrid: Boolean,
+    showLevel: Boolean,
+    levelAngleDeg: Float,
+    cropMode: CropMode,
+    selectedRatio: String,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier) {
+        AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+
+        // Single Canvas draws both heatmap overlay AND crop box corners
+        // using the exact same scale/offset transform so they always align.
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val frameW = frameSize.width.toFloat()
+            val frameH = frameSize.height.toFloat()
+
+            val scale: Float
+            val offsetX: Float
+            val offsetY: Float
+            if (useFillCenter) {
+                scale = maxOf(size.width / frameW, size.height / frameH)
+            } else {
+                scale = minOf(size.width / frameW, size.height / frameH)
+            }
+            offsetX = (size.width - frameW * scale) / 2f
+            offsetY = (size.height - frameH * scale) / 2f
+
+            // ── Draw heatmap, clipped to the visible camera region ──────────
+            liveKcmBitmap?.let { heatBmp ->
+                val scaledW = frameW * scale
+                val scaledH = frameH * scale
+                // Draw the heatmap bitmap scaled+offset to match the camera frame region
+                drawImage(
+                    image = heatBmp.asImageBitmap(),
+                    dstOffset = androidx.compose.ui.unit.IntOffset(offsetX.toInt(), offsetY.toInt()),
+                    dstSize = androidx.compose.ui.unit.IntSize(scaledW.toInt(), scaledH.toInt()),
+                    alpha = heatmapAlpha
+                )
+            }
+
+            // ── Draw crop box corners ────────────────────────────────────────
+            val box = liveCropBox ?: return@Canvas
+            val displayBox = if (cropMode == CropMode.LOCKED) {
+                val ratioWH = if (selectedRatio == "3:4") 3f / 4f else 9f / 16f
+                lockBoxToRatio(box, ratioWH, frameW, frameH)
+            } else box
+            val left   = offsetX + displayBox.x1 * scale
+            val top    = offsetY + displayBox.y1 * scale
+            val right  = offsetX + displayBox.x2 * scale
+            val bottom = offsetY + displayBox.y2 * scale
+
+            val boxW = right - left
+            val boxH = bottom - top
+            val cornerLen = minOf(boxW, boxH) * 0.18f
+            val sw = 4.5f
+            val col = C_GREEN
+
+            // top-left
+            drawLine(col, Offset(left, top), Offset(left + cornerLen, top), sw)
+            drawLine(col, Offset(left, top), Offset(left, top + cornerLen), sw)
+            // top-right
+            drawLine(col, Offset(right, top), Offset(right - cornerLen, top), sw)
+            drawLine(col, Offset(right, top), Offset(right, top + cornerLen), sw)
+            // bottom-left
+            drawLine(col, Offset(left, bottom), Offset(left + cornerLen, bottom), sw)
+            drawLine(col, Offset(left, bottom), Offset(left, bottom - cornerLen), sw)
+            // bottom-right
+            drawLine(col, Offset(right, bottom), Offset(right - cornerLen, bottom), sw)
+            drawLine(col, Offset(right, bottom), Offset(right, bottom - cornerLen), sw)
+
+            // ── Draw 3×3 grid (Rule of Thirds) ──────────────────────────────
+            if (showGrid) {
+                val gridW = frameW * scale
+                val gridH = frameH * scale
+                val gridColor = Color.White.copy(alpha = 0.35f)
+                val gridStroke = 1.5f
+                for (i in 1..2) {
+                    val x = offsetX + gridW * i / 3f
+                    drawLine(gridColor, Offset(x, offsetY), Offset(x, offsetY + gridH), gridStroke)
+                }
+                for (i in 1..2) {
+                    val y = offsetY + gridH * i / 3f
+                    drawLine(gridColor, Offset(offsetX, y), Offset(offsetX + gridW, y), gridStroke)
+                }
+                val dotColor = Color.White.copy(alpha = 0.55f)
+                for (i in 1..2) for (j in 1..2) {
+                    drawCircle(
+                        color  = dotColor,
+                        radius = 5f,
+                        center = Offset(offsetX + gridW * i / 3f, offsetY + gridH * j / 3f)
+                    )
+                }
+            }
+
+            // ── Draw level / horizon guide ───────────────────────────────────
+            if (showLevel) {
+                val cx = size.width  / 2f
+                val cy = size.height / 2f
+                val halfLen = size.width * 0.28f
+                val rad = Math.toRadians(levelAngleDeg.toDouble()).toFloat()
+                val cosA = kotlin.math.cos(rad)
+                val sinA = kotlin.math.sin(rad)
+                val isLvl = kotlin.math.abs(levelAngleDeg % 180f) < 2f
+                val lineColor = if (isLvl) C_ACCENT else Color.White.copy(alpha = 0.75f)
+                drawLine(
+                    color       = lineColor,
+                    start       = Offset(cx - halfLen * cosA, cy - halfLen * sinA),
+                    end         = Offset(cx + halfLen * cosA, cy + halfLen * sinA),
+                    strokeWidth = 3f
+                )
+                drawCircle(color = lineColor, radius = 7f, center = Offset(cx, cy))
+                drawLine(
+                    color       = C_ACCENT.copy(alpha = 0.5f),
+                    start       = Offset(cx, cy - 20f),
+                    end         = Offset(cx, cy + 20f),
+                    strokeWidth = 1.5f
+                )
+            }
+        }
+    }
+}
+
+// ── Info panel ────────────────────────────────────────────────────────────────
+@Composable
+private fun InfoPanel(
+    liveLabel: String,
+    liveConfidence: Float,
+    selectedRatio: String,
+    frameSize: FrameSize,
+    latencyMs: Float,
+    liveFps: Float,
+    heatmapOn: Boolean,
+    heatmapAlpha: Float,
+    benchmarkActive: Boolean,
+    benchmarkFrameCount: Int,
+    liveCropBox: OnnxHelper.CropBox?,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .background(C_BG.copy(alpha = 0.82f), RoundedCornerShape(10.dp))
+            .padding(start = 4.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        // Accent bar + label row
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.width(3.dp).height(36.dp).background(C_ACCENT, RoundedCornerShape(2.dp)))
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+                Text(
+                    text = liveLabel.uppercase(),
+                    color = C_ACCENT,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+                // Confidence badge
+                Row {
+                    Surface(
+                        color = C_ACCENT.copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text(
+                            text = String.format(Locale.US, "%.1f%%", liveConfidence * 100),
+                            color = C_ACCENT,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // Latency + FPS row
+        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            InfoField(label = "LATENCY", value = String.format(Locale.US, "%.1f ms", latencyMs), valueColor = C_ORANGE)
+            InfoField(label = "FPS", value = String.format(Locale.US, "%.1f", liveFps), valueColor = C_ORANGE)
+            InfoField(label = "MODEL", value = "ONNX", valueColor = C_ACCENT)
+        }
+
+        // Heatmap + Bench row
+        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            InfoField(
+                label = "HEATMAP",
+                value = "${if (heatmapOn) "ON" else "OFF"} (${String.format(Locale.US, "%.2f", heatmapAlpha)})",
+                valueColor = C_WHITE
+            )
+            InfoField(
+                label = "BENCH",
+                value = if (benchmarkActive) "REC [$benchmarkFrameCount]" else "IDLE",
+                valueColor = if (benchmarkActive) C_RED else C_WHITE
+            )
+        }
+
+        // Crop coords + ratio
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val box = liveCropBox
+            InfoField(
+                label = "CROP",
+                value = if (box != null) "[${box.x1.toInt()},${box.y1.toInt()},${box.x2.toInt()},${box.y2.toInt()}]" else "-",
+                valueColor = C_MUTED
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            InfoField(label = "RATIO", value = selectedRatio, valueColor = C_WHITE)
+            InfoField(label = "FRAME", value = "${frameSize.width}×${frameSize.height}", valueColor = C_WHITE)
+        }
+    }
+}
+
+@Composable
+private fun InfoField(label: String, value: String, valueColor: Color) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, color = C_MUTED, fontSize = 9.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.alignByBaseline())
+        Text(value, color = valueColor, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.alignByBaseline())
+    }
+}
+
+// ── Minimal hint (when info panel hidden) ────────────────────────────────────
+@Composable
+private fun MinimalHint(modifier: Modifier = Modifier, onTap: () -> Unit) {
+    Surface(
+        color = C_BG.copy(alpha = 0.72f),
+        shape = RoundedCornerShape(6.dp),
+        modifier = modifier.clickable { onTap() }
+    ) {
+        Text(
+            text = "[I] INFO",
+            color = C_ACCENT,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
+    }
+}
+
+// ── Crop preview card (Pi-style with header + hint) ───────────────────────────
+@Composable
+private fun CropPreviewCard(
+    cropBitmap: Bitmap,
+    position: PreviewPosition,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .width(110.dp)
+            .background(C_BG.copy(alpha = 0.86f), RoundedCornerShape(6.dp))
+    ) {
+        // Header bar with teal top line
+        Box(modifier = Modifier.fillMaxWidth().height(2.dp).background(C_ACCENT))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("CROP", color = C_MUTED, fontSize = 8.sp, fontFamily = FontFamily.Monospace)
+            Text("[P]", color = C_ACCENT, fontSize = 8.sp, fontFamily = FontFamily.Monospace)
+        }
+        Image(
+            bitmap = cropBitmap.asImageBitmap(),
+            contentDescription = "Crop Preview",
+            modifier = Modifier.fillMaxWidth().padding(4.dp)
+        )
+    }
+}
+
+// ── Save popup ────────────────────────────────────────────────────────────────
+@Composable
+private fun SavePopup(
+    secondsLeft: Float,
+    cropBitmap: Bitmap?,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .background(C_BG.copy(alpha = 0.90f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Accent side bar
+        Box(modifier = Modifier.width(3.dp).height(44.dp).background(C_ACCENT, RoundedCornerShape(2.dp)))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                "PHOTO SAVED",
+                color = C_ACCENT,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                fontFamily = FontFamily.Monospace
+            )
+            Text(
+                "Preview shown for ${String.format(Locale.US, "%.1f", secondsLeft.coerceAtLeast(0f))}s",
+                color = C_WHITE,
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace
+            )
+        }
+        cropBitmap?.let { bmp ->
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = null,
+                modifier = Modifier.size(44.dp)
+            )
+        }
+    }
+}
+
+// ── Bottom bar ────────────────────────────────────────────────────────────────
+@Composable
+private fun BottomBarContent(
+    selectedRatio: String,
+    onRatioChange: (String) -> Unit,
+    lastSavedThumbnail: Bitmap?,
+    onThumbnailClick: () -> Unit,
+    onShutterClick: () -> Unit,
+    showInfoPanel: Boolean, onToggleInfo: () -> Unit,
+    showCropPreview: Boolean, onToggleCropPreview: () -> Unit,
+    heatmapOn: Boolean, onToggleHeatmap: () -> Unit,
+    showAlphaSlider: Boolean, onToggleAlpha: () -> Unit,
+    heatmapAlpha: Float, onAlphaChange: (Float) -> Unit,
+    benchmarkActive: Boolean, onToggleBenchmark: () -> Unit,
+    previewPosition: PreviewPosition, onCyclePreviewPos: () -> Unit,
+    useFrontCamera: Boolean, onToggleCamera: () -> Unit,
+    showGrid: Boolean, onToggleGrid: () -> Unit,
+    showLevel: Boolean, onToggleLevel: () -> Unit,
+    cropMode: CropMode, onToggleCropMode: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(vertical = 10.dp, horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // ── Footer controls row — horizontally scrollable chips ─────────────
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            FooterChip(key = "I",   desc = if (showInfoPanel) "Info ON"  else "Info OFF",  active = showInfoPanel,  onClick = onToggleInfo,      modifier = Modifier.width(72.dp))
+            FooterChip(key = "P",   desc = if (showCropPreview) "Prev ON" else "Prev OFF", active = showCropPreview,onClick = onToggleCropPreview,modifier = Modifier.width(72.dp))
+            FooterChip(key = "H",   desc = if (heatmapOn) "Heat ON" else "Heat OFF",       active = heatmapOn,      onClick = onToggleHeatmap,   modifier = Modifier.width(72.dp))
+            FooterChip(key = "α",   desc = String.format(Locale.US, "%.2f", heatmapAlpha), active = showAlphaSlider,onClick = onToggleAlpha,     modifier = Modifier.width(72.dp))
+            FooterChip(key = "⊞",  desc = previewPosition.name.take(2).lowercase(),        active = false,          onClick = onCyclePreviewPos, modifier = Modifier.width(72.dp))
+            FooterChip(key = "G",   desc = if (showGrid)  "Grid ON"  else "Grid OFF",      active = showGrid,       onClick = onToggleGrid,      modifier = Modifier.width(72.dp))
+            FooterChip(key = "LVL", desc = if (showLevel) "Lvl ON"   else "Lvl OFF",       active = showLevel,      onClick = onToggleLevel,     modifier = Modifier.width(72.dp))
+            FooterChip(key = "CR",  desc = if (cropMode == CropMode.LOCKED) "Locked" else "Free",
+                active = cropMode == CropMode.LOCKED,                  onClick = onToggleCropMode, modifier = Modifier.width(72.dp))
+            FooterChip(key = "B",   desc = if (benchmarkActive) "REC"  else "IDLE",        active = benchmarkActive,onClick = onToggleBenchmark, modifier = Modifier.width(72.dp))
+        }
+
+        // Alpha slider (expandable)
+        if (showAlphaSlider) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("α", color = C_ACCENT, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                Slider(
+                    value = heatmapAlpha,
+                    onValueChange = onAlphaChange,
+                    valueRange = 0f..1f,
+                    modifier = Modifier.weight(1f),
+                    colors = SliderDefaults.colors(
+                        thumbColor = C_ACCENT,
+                        activeTrackColor = C_ACCENT,
+                        inactiveTrackColor = C_MUTED
+                    )
+                )
+                Text(
+                    String.format(Locale.US, "%.2f", heatmapAlpha),
+                    color = C_ORANGE, fontSize = 11.sp, fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+
+        // Ratio toggle
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center
+        ) {
+            listOf("3:4", "9:16").forEachIndexed { index, ratio ->
+                val isSelected = selectedRatio == ratio
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (isSelected) C_ACCENT else Color.DarkGray.copy(alpha = 0.7f),
+                    modifier = Modifier.clickable { onRatioChange(ratio) }
+                ) {
+                    Text(
+                        text = ratio,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        color = if (isSelected) Color.Black else C_WHITE,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 13.sp
+                    )
+                }
+                if (index == 0) Spacer(modifier = Modifier.width(10.dp))
+            }
+        }
+
+        // Main controls: thumbnail | shutter | spacer
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .background(Color.DarkGray, RoundedCornerShape(10.dp))
+                    .clickable { onThumbnailClick() }
+            ) {
+                lastSavedThumbnail?.let { thumbBmp ->
+                    Image(
+                        bitmap = thumbBmp.asImageBitmap(),
+                        contentDescription = "Gallery",
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(78.dp)
+                    .background(C_WHITE, CircleShape)
+                    .clickable { onShutterClick() }
+            )
+
+            // Front/back camera toggle
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .background(
+                        if (useFrontCamera) C_ACCENT.copy(alpha = 0.25f) else Color.DarkGray.copy(alpha = 0.5f),
+                        CircleShape
+                    )
+                    .clickable { onToggleCamera() },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (useFrontCamera) "↺F" else "↺B",
+                    color = if (useFrontCamera) C_ACCENT else C_WHITE,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FooterChip(
+    key: String,
+    desc: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = if (active) C_ACCENT.copy(alpha = 0.18f) else C_BG.copy(alpha = 0.7f),
+        shape = RoundedCornerShape(6.dp),
+        modifier = modifier.clickable { onClick() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                "[$key]",
+                color = if (active) C_ACCENT else C_MUTED,
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                desc,
+                color = if (active) C_WHITE else C_MUTED,
+                fontSize = 9.sp,
+                fontFamily = FontFamily.Monospace
+            )
+        }
+    }
+}
+
+// ── Result viewer ─────────────────────────────────────────────────────────────
+@Composable
+private fun ResultViewerScreen(capturePaths: CapturePaths, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var selectedTab by remember { mutableStateOf("Original") }
+
+    val originalBitmap = remember(capturePaths.originalPath) {
+        val uri = android.net.Uri.parse(capturePaths.originalPath)
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+    }
+    val overlayBitmap = remember(capturePaths.overlayPath) {
+        val uri = android.net.Uri.parse(capturePaths.overlayPath)
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+    }
+    val cropBitmap = remember(capturePaths.cropPath) {
+        val uri = android.net.Uri.parse(capturePaths.cropPath)
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+    }
+    val currentBitmap = when (selectedTab) {
+        "Original" -> originalBitmap
+        "Overlay" -> overlayBitmap
+        else -> cropBitmap
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(Color.Black).padding(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(shape = RoundedCornerShape(16.dp), color = Color.DarkGray, modifier = Modifier.clickable { onClose() }) {
+                Text("Tutup", modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), color = C_WHITE)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Original", "Overlay", "Crop").forEach { tab ->
+                    val isSelected = selectedTab == tab
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (isSelected) C_ACCENT else Color.DarkGray,
+                        modifier = Modifier.clickable { selectedTab = tab }
+                    ) {
+                        Text(
+                            text = tab,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            color = if (isSelected) Color.Black else C_WHITE
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            currentBitmap?.let { bmp ->
+                Image(bitmap = bmp.asImageBitmap(), contentDescription = selectedTab, modifier = Modifier.fillMaxWidth())
+            } ?: Text("Gambar tidak tersedia", color = C_WHITE)
+        }
+    }
+}
+
+// ── Gallery viewer ────────────────────────────────────────────────────────────
+@Composable
+private fun GalleryViewerScreen(onClose: () -> Unit, onOpenCapture: (CapturePaths) -> Unit) {
+    val context = LocalContext.current
+    val galleryCaptures = remember { loadGalleryCaptures(context) }
+
+    Column(modifier = Modifier.fillMaxSize().background(Color.Black).padding(16.dp)) {
+        Surface(shape = RoundedCornerShape(16.dp), color = Color.DarkGray, modifier = Modifier.clickable { onClose() }) {
+            Text("Tutup", modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), color = C_WHITE)
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+
+        if (galleryCaptures.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Belum ada hasil capture", color = C_WHITE)
+            }
+        } else {
+            LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize()) {
+                items(galleryCaptures) { item ->
+                    val cropBitmap = remember(item.cropPath) {
+                        val uri = Uri.parse(item.cropPath)
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                    }
+                    Box(
+                        modifier = Modifier.padding(6.dp).clickable {
+                            onOpenCapture(CapturePaths(item.originalPath, item.overlayPath, item.cropPath))
+                        }
+                    ) {
+                        cropBitmap?.let { bmp ->
+                            Image(bitmap = bmp.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ── Benchmark CSV save ────────────────────────────────────────────────────────
+private fun saveBenchmarkCsv(context: android.content.Context, rows: List<BenchmarkRow>) {
+    try {
+        val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val displayName = "cacnet_benchmark_$ts.csv"
+        val csvContent = buildString {
+            appendLine("frame_idx,timestamp_ms,latency_ms,fps,label,confidence,box_x1,box_y1,box_x2,box_y2,heatmap_on,heatmap_alpha")
+            rows.forEach { r ->
+                appendLine("${r.frameIdx},${r.timestampMs},${r.latencyMs},${r.fps},${r.label},${r.confidence},${r.boxX1},${r.boxY1},${r.boxX2},${r.boxY2},${r.heatmapOn},${r.heatmapAlpha}")
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // API 29+ : MediaStore.Downloads — pakai "Download" (root saja, tanpa subfolder)
+            // karena banyak device menolak custom subfolder di Downloads
+            val resolver = context.contentResolver
+            val contentValues = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+                put(MediaStore.Downloads.MIME_TYPE, "text/csv")
+                put(MediaStore.Downloads.RELATIVE_PATH, "Download")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
+                ?: throw IllegalStateException("Failed to create MediaStore entry")
+            resolver.openOutputStream(uri)?.use { it.write(csvContent.toByteArray(Charsets.UTF_8)) }
+            resolver.update(uri, ContentValues().apply {
+                put(MediaStore.Downloads.IS_PENDING, 0)
+            }, null, null)
+            Log.d("BENCHMARK", "CSV saved to Download/$displayName")
+        } else {
+            // API < 29 : tulis langsung ke folder Downloads publik
+            val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_DOWNLOADS
+            )
+            downloadsDir.mkdirs()
+            val file = java.io.File(downloadsDir, displayName)
+            file.writeText(csvContent, Charsets.UTF_8)
+            Log.d("BENCHMARK", "CSV saved to ${file.absolutePath}")
+        }
+    } catch (e: Exception) {
+        Log.e("BENCHMARK", "CSV save failed: ${e.message}", e)
+    }
+}
+
+// ── Overlay bitmap (for save) ─────────────────────────────────────────────────
+private fun makeOverlayBitmap(
+    original: Bitmap,
+    cropBox: OnnxHelper.CropBox?,
+    label: String,
+    confidence: Float,
+    kcmBitmap: Bitmap? = null,
+    kcmAlpha: Float = 0.15f
+): Bitmap {
+    val mutable = original.copy(Bitmap.Config.ARGB_8888, true)
+    val canvas = android.graphics.Canvas(mutable)
+
+    // Draw KCM heatmap overlay jika tersedia (sama seperti di Raspberry Pi)
+    kcmBitmap?.let { kcm ->
+        val scaledKcm = android.graphics.Bitmap.createScaledBitmap(kcm, mutable.width, mutable.height, true)
+        val paint = android.graphics.Paint().apply {
+            alpha = (kcmAlpha * 255).toInt().coerceIn(0, 255)
+        }
+        canvas.drawBitmap(scaledKcm, 0f, 0f, paint)
+        scaledKcm.recycle()
+    }
+    val boxPaint = android.graphics.Paint().apply {
+        color = android.graphics.Color.argb(255, 0, 210, 170)
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = 6f
+        isAntiAlias = true
+    }
+    val textPaint = android.graphics.Paint().apply {
+        color = android.graphics.Color.WHITE
+        textSize = 40f
+        isAntiAlias = true
+    }
+    val bgPaint = android.graphics.Paint().apply {
+        color = android.graphics.Color.argb(160, 15, 15, 15)
+        style = android.graphics.Paint.Style.FILL
+    }
+    cropBox?.let { box ->
+        canvas.drawRect(box.x1, box.y1, box.x2, box.y2, boxPaint)
+    }
+    val labelText = "${label.uppercase()}  ${String.format(Locale.US, "%.1f%%", confidence * 100)}"
+    val padding = 16f
+    val textX = 20f
+    val textY = 56f
+    val textWidth = textPaint.measureText(labelText)
+    canvas.drawRoundRect(textX - padding, textY - 40f, textX + textWidth + padding, textY + 12f, 8f, 8f, bgPaint)
+    canvas.drawText(labelText, textX, textY, textPaint)
+    return mutable
+}
+
+// ── Save capture set ──────────────────────────────────────────────────────────
+private data class SavedCaptureResult(val originalPath: String, val overlayPath: String, val cropPath: String)
+
+private fun saveCaptureSet(
+    context: android.content.Context,
+    originalBitmap: Bitmap,
+    overlayBitmap: Bitmap,
+    cropBitmap: Bitmap
+): SavedCaptureResult {
+    val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    return SavedCaptureResult(
+        originalPath = saveBitmapToGallery(context, originalBitmap, "original_$ts.jpg"),
+        overlayPath = saveBitmapToGallery(context, overlayBitmap, "overlay_$ts.jpg"),
+        cropPath = saveBitmapToGallery(context, cropBitmap, "crop_$ts.jpg")
+    )
+}
+
+private fun saveBitmapToGallery(context: android.content.Context, bitmap: Bitmap, displayName: String): String {
+    val resolver = context.contentResolver
+    val imageCollection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+    val contentValues = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/CACNetGhostNet")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+    }
+    val imageUri = resolver.insert(imageCollection, contentValues)
+        ?: throw IllegalStateException("Failed to create MediaStore record for $displayName")
+    try {
+        val outputStream: OutputStream = resolver.openOutputStream(imageUri)
+            ?: throw IllegalStateException("Failed to open output stream for $displayName")
+        outputStream.use { stream ->
+            val ok = bitmap.compress(Bitmap.CompressFormat.JPEG, 95, stream)
+            if (!ok) error("Bitmap compress failed for $displayName")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            resolver.update(imageUri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+        }
+        return imageUri.toString()
+    } catch (e: Exception) {
+        resolver.delete(imageUri, null, null)
+        throw e
+    }
+}
+
+// ── Gallery loader ────────────────────────────────────────────────────────────
+private fun loadGalleryCaptures(context: android.content.Context): List<GalleryCapture> {
+    val resolver = context.contentResolver
+    val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+    val projection = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME)
+    val capturesByTs = linkedMapOf<String, MutableMap<String, String>>()
+
+    resolver.query(
+        collection, projection,
+        "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?",
+        arrayOf("%Pictures/CACNetGhostNet%"),
+        "${MediaStore.Images.Media.DATE_ADDED} DESC"
+    )?.use { cursor ->
+        val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+        val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
+        while (cursor.moveToNext()) {
+            val id = cursor.getLong(idCol)
+            val displayName = cursor.getString(nameCol) ?: continue
+            val uri = Uri.withAppendedPath(collection, id.toString()).toString()
+            val prefix = when {
+                displayName.startsWith("original_") -> "original"
+                displayName.startsWith("overlay_") -> "overlay"
+                displayName.startsWith("crop_") -> "crop"
+                else -> null
+            } ?: continue
+            val ts = displayName.removePrefix("${prefix}_").removeSuffix(".jpg")
+            capturesByTs.getOrPut(ts) { mutableMapOf() }[prefix] = uri
+        }
+    }
+    return capturesByTs.mapNotNull { (ts, parts) ->
+        val original = parts["original"]
+        val overlay = parts["overlay"]
+        val crop = parts["crop"]
+        if (original != null && overlay != null && crop != null)
+            GalleryCapture(id = ts, originalPath = original, overlayPath = overlay, cropPath = crop)
+        else null
+    }
+}
+
+// ── Image conversion helpers ──────────────────────────────────────────────────
+private fun imageProxyToNv21(imageProxy: ImageProxy): ByteArray {
+    val yBuffer = imageProxy.planes[0].buffer
+    val uBuffer = imageProxy.planes[1].buffer
+    val vBuffer = imageProxy.planes[2].buffer
+    val ySize = yBuffer.remaining()
+    val uSize = uBuffer.remaining()
+    val vSize = vBuffer.remaining()
+    val nv21 = ByteArray(ySize + uSize + vSize)
+    yBuffer.get(nv21, 0, ySize)
+    vBuffer.get(nv21, ySize, vSize)
+    uBuffer.get(nv21, ySize + vSize, uSize)
+    return nv21
+}
+
+private fun imageProxyToBitmap(imageProxy: ImageProxy): Bitmap {
+    val nv21 = imageProxyToNv21(imageProxy)
+    val yuvImage = YuvImage(nv21, ImageFormat.NV21, imageProxy.width, imageProxy.height, null)
+    val outStream = ByteArrayOutputStream()
+    yuvImage.compressToJpeg(Rect(0, 0, imageProxy.width, imageProxy.height), 95, outStream)
+    val jpegBytes = outStream.toByteArray()
+    return BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size)
+}
+
+private fun rotateBitmap(bitmap: Bitmap, rotationDegrees: Int): Bitmap {
+    if (rotationDegrees == 0) return bitmap
+    val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
+    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+}
+
+// ── KCM heatmap bitmap ────────────────────────────────────────────────────────
+private fun makeKcmHeatmapBitmap(kcm: Array<FloatArray>, targetWidth: Int, targetHeight: Int): Bitmap {
+    val h = kcm.size
+    val w = kcm.firstOrNull()?.size ?: 0
+    require(h > 0 && w > 0) { "Invalid KCM shape" }
+    var minVal = Float.MAX_VALUE
+    var maxVal = -Float.MAX_VALUE
+    for (y in 0 until h) for (x in 0 until w) {
+        val v = kcm[y][x]
+        if (v < minVal) minVal = v
+        if (v > maxVal) maxVal = v
+    }
+    val range = (maxVal - minVal).takeIf { it > 1e-6f } ?: 1f
+    val smallBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    for (y in 0 until h) for (x in 0 until w) {
+        val norm = ((kcm[y][x] - minVal) / range).coerceIn(0f, 1f)
+        val color = when {
+            norm < 0.25f -> { val t = norm / 0.25f; android.graphics.Color.argb(255, 0, (255 * t).toInt(), 255) }
+            norm < 0.5f  -> { val t = (norm - 0.25f) / 0.25f; android.graphics.Color.argb(255, 0, 255, (255 * (1f - t)).toInt()) }
+            norm < 0.75f -> { val t = (norm - 0.5f) / 0.25f; android.graphics.Color.argb(255, (255 * t).toInt(), 255, 0) }
+            else         -> { val t = (norm - 0.75f) / 0.25f; android.graphics.Color.argb(255, 255, (255 * (1f - t)).toInt(), 0) }
+        }
+        smallBmp.setPixel(x, y, color)
+    }
+    return Bitmap.createScaledBitmap(smallBmp, targetWidth, targetHeight, true)
+}
